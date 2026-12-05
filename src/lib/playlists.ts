@@ -23,7 +23,6 @@ export {
   playlistAtLimit,
   playlistMusicStats,
   playlistRowSubtitle,
-  shouldUsePlaylistView,
   songAddBody,
   songRemoveBody,
   songReorderBody,
@@ -46,21 +45,19 @@ export type PlaylistMutationResult =
   | { ok: true; id?: string }
   | { ok: false; error: string; status: number };
 
-/** GET /api/mobile/events/:eventId/playlists */
+/** GET /api/mobile/events/:eventId/playlists — throws on network/HTTP failure. */
 export async function loadPlaylists(eventId: string): Promise<EventPlaylist[]> {
   const base = apiBase();
   if (!base || !eventId) return [];
-  try {
-    const res = await authorizedFetch(
-      `${base}/api/mobile/events/${encodeURIComponent(eventId)}/playlists`,
-      { headers: { Accept: 'application/json' } },
-    );
-    if (!res.ok) return [];
-    const json = await res.json().catch(() => null);
-    return parsePlaylistsPayload(json);
-  } catch {
-    return [];
+  const res = await authorizedFetch(
+    `${base}/api/mobile/events/${encodeURIComponent(eventId)}/playlists`,
+    { headers: { Accept: 'application/json' } },
+  );
+  if (!res.ok) {
+    throw new Error(`playlists_http_${res.status}`);
   }
+  const json = await res.json().catch(() => null);
+  return parsePlaylistsPayload(json);
 }
 
 /** POST /api/mobile/planning/songs — add a song to a playlist moment. */

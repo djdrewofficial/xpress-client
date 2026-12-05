@@ -17,7 +17,7 @@ import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-au
 
 import { Button, Icon, PlayPauseIcon, SegmentedControl, useC } from '@/components/ui';
 import { ProviderLogo, type SongProvider } from '@/components/ProviderLogo';
-import { RecordVinyl } from '@/components/music/MusicRecord';
+import { RecordVinyl } from '@/components/music/RecordVinyl';
 import { classifyMusicPaste, isDoNotPlaySectionTitle, playlistProvider } from '@/components/music/model';
 import { useT, type TranslationKey } from '@/lib/i18n';
 import { Fonts, Radius, Type } from '@/lib/theme';
