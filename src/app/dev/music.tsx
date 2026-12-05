@@ -1,102 +1,75 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
-
-import { useDevLocale } from '@/lib/devLocale';
 import { View } from 'react-native';
 
 import { AddMusicSheet, resultKey } from '@/components/music/AddMusicSheet';
-import { MusicRecord } from '@/components/music/MusicRecord';
-import type { MusicMoment } from '@/components/music/model';
+import { PlaylistsHome } from '@/components/music/PlaylistsHome';
 import { TabBar, ThemeSchemeOverride } from '@/components/ui';
+import { useDevLocale } from '@/lib/devLocale';
+import type { EventPlaylist } from '@/lib/playlists';
 import type { Track } from '@/lib/musicSearch';
 import type { SpotifyTrack } from '@/lib/spotify';
 
 /**
- * Dev-only preview of the Music record, add sheet, and import preview.
+ * Dev-only preview of the Music playlists home, add sheet, and import preview.
  * Sample titles only — not linked from the app. /dev/music?sheet=add|import&scheme=dark
  */
-const MOMENTS: MusicMoment[] = [
+const PLAYLISTS: EventPlaylist[] = [
   {
-    id: 'processional',
-    side: 'A',
-    index: 1,
-    title: 'Processional',
-    isOpenDancing: false,
-    doNotPlay: [],
-    tracks: [
+    sectionId: 'prelude',
+    title: 'Ceremony Prelude (Guest Arrival)',
+    songLimit: null,
+    songs: [
       {
         id: 'p1',
-        title: 'Sample Song Title',
+        title: 'Sample Prelude',
         artist: 'Sample Artist',
-        artworkUrl: null, previewUrl: null, mustPlay: true,
+        note: null,
+        externalUrl: null,
+        requestedBy: null,
+        mustPlay: false,
         doNotPlay: false,
-        note: 'Doors open on the first chorus. Fade the intro.',
+        sortOrder: 0,
+        likeCount: 0,
+        likedByMe: false,
       },
     ],
   },
   {
-    id: 'bride',
-    side: 'A',
-    index: 2,
-    title: 'Bride entrance',
-    isOpenDancing: false,
-    doNotPlay: [],
-    tracks: [{ id: 'b1', title: 'Sample Slow Dance', artist: 'Sample Duo', artworkUrl: null, previewUrl: null, mustPlay: false, doNotPlay: false, note: null }],
-  },
-  {
-    id: 'recessional',
-    side: 'A',
-    index: 3,
-    title: 'Recessional',
-    isOpenDancing: false,
-    tracks: [],
-    doNotPlay: [],
-  },
-  {
-    id: 'entrance',
-    side: 'B',
-    index: 1,
-    title: 'Grand Entrance',
-    isOpenDancing: false,
-    doNotPlay: [],
-    tracks: [
+    sectionId: 'dance',
+    title: 'Dance Floor Suggestions',
+    songLimit: 50,
+    songs: [
       {
-        id: 'g1',
+        id: 'd1',
         title: 'Sample Entrance Anthem',
         artist: 'Sample Artist',
-        artworkUrl: null, previewUrl: null, mustPlay: true,
+        note: null,
+        externalUrl: null,
+        requestedBy: null,
+        mustPlay: true,
         doNotPlay: false,
-        note: 'Party first, then hold for a beat before you announce us.',
+        sortOrder: 0,
+        likeCount: 2,
+        likedByMe: true,
       },
-      { id: 'g2', title: 'Sample Backup Song', artist: 'Sample Band', artworkUrl: null, previewUrl: null, mustPlay: false, doNotPlay: false, note: null },
+      {
+        id: 'd2',
+        title: 'Sample Overplayed Song',
+        artist: 'Sample Artist',
+        note: null,
+        externalUrl: null,
+        requestedBy: null,
+        mustPlay: false,
+        doNotPlay: true,
+        sortOrder: 1,
+        likeCount: 0,
+        likedByMe: false,
+      },
     ],
-  },
-  {
-    id: 'dancing',
-    side: 'B',
-    index: 2,
-    title: 'Open Dancing',
-    isOpenDancing: true,
-    tracks: [
-      { id: 'd1', title: 'Sample Floor Filler', artist: 'Sample Artist', artworkUrl: null, previewUrl: null, mustPlay: true, doNotPlay: false, note: null },
-      { id: 'd2', title: 'Sample Throwback', artist: 'Sample Crew', artworkUrl: null, previewUrl: null, mustPlay: false, doNotPlay: false, note: null },
-    ],
-    doNotPlay: [],
-  },
-  {
-    id: 'avoid',
-    side: 'B',
-    index: 3,
-    title: 'Do not play',
-    isOpenDancing: false,
-    tracks: [
-      { id: 'n1', title: 'Sample Overplayed Song', artist: 'Sample Artist', artworkUrl: null, previewUrl: null, mustPlay: false, doNotPlay: true, note: null },
-      { id: 'n2', title: 'Sample Line Dance', artist: 'Sample Band', artworkUrl: null, previewUrl: null, mustPlay: false, doNotPlay: true, note: null },
-    ],
-    doNotPlay: [],
   },
 ];
 
-const SECTIONS = MOMENTS.map((m) => ({ id: m.id, title: m.title, label: `${m.side}${m.index}` }));
+const SECTIONS = PLAYLISTS.map((p) => ({ id: p.sectionId, title: p.title }));
 
 const RESULTS: Track[] = [
   { provider: 'spotify', providerId: 'sample-1', title: 'Sample Entrance Anthem', artist: 'Sample Artist' },
@@ -139,11 +112,10 @@ export default function DevMusicPreview() {
     <ThemeSchemeOverride scheme={scheme}>
       <View style={{ flex: 1, alignItems: 'center', backgroundColor: scheme === 'dark' ? '#120c1e' : '#f6f2ff' }}>
         <View style={{ width: 402, maxWidth: '100%', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-          <MusicRecord
-            moments={MOMENTS}
+          <PlaylistsHome
+            playlists={PLAYLISTS}
             bottomPad={24}
-            onOpenMoment={() => {}}
-            onAddToMoment={() => {}}
+            onOpenPlaylist={() => {}}
             onAddMusic={() => {}}
             onImport={() => {}}
             onSearch={() => {}}
@@ -155,7 +127,7 @@ export default function DevMusicPreview() {
             initialSegment={sheet === 'import' || sheet === 'sources' ? 'import' : 'search'}
             eventId="sample-event"
             sections={SECTIONS}
-            sectionId="entrance"
+            sectionId="dance"
             existingTitles={new Set(['Sample Song Two'])}
             fixtures={{
               initialQuery: 'sample',

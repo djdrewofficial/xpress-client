@@ -46,8 +46,12 @@ export default function PlaylistScreen() {
       return;
     }
     setLoading(true);
-    const list = await loadPlaylists(eventId);
-    setPlaylist(list.find((p) => p.sectionId === sectionId) ?? null);
+    try {
+      const list = await loadPlaylists(eventId);
+      setPlaylist(list.find((p) => p.sectionId === sectionId) ?? null);
+    } catch {
+      setPlaylist(null);
+    }
     setLoading(false);
   }, [eventId, sectionId]);
 

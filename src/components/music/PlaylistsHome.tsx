@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { RecordVinyl } from '@/components/music/MusicRecord';
+import { RecordVinyl } from '@/components/music/RecordVinyl';
 import { FocusedStatusBar, Icon, ListCell, useC } from '@/components/ui';
 import { useT } from '@/lib/i18n';
 import {
@@ -14,30 +14,34 @@ import {
 import { Fonts, Radius, Shadow, Type } from '@/lib/theme';
 
 /**
- * Music tab when the event has playlist moments.
+ * Music tab playlist list.
  * Shows a compact hero (totals + must / do-not-play), then one row per playlist.
  * Song ideas / Music to avoid stay in `afterHero` (MusicContentSafety).
  */
 export function PlaylistsHome({
   playlists,
   loading = false,
+  error = false,
   bottomPad = 120,
   onOpenPlaylist,
   onAddMusic,
   onImport,
   onSearch,
   onSwitchEvent,
+  onRetry,
   afterHero,
   onScrollBeginDrag,
 }: {
   playlists: EventPlaylist[];
   loading?: boolean;
+  error?: boolean;
   bottomPad?: number;
   onOpenPlaylist: (playlist: EventPlaylist) => void;
   onAddMusic: () => void;
   onImport: () => void;
   onSearch: () => void;
   onSwitchEvent?: () => void;
+  onRetry?: () => void;
   afterHero?: ReactNode;
   onScrollBeginDrag?: () => void;
 }) {
@@ -104,7 +108,21 @@ export function PlaylistsHome({
 
         {afterHero}
 
-        {playlists.length === 0 && !loading ? (
+        {error && !loading ? (
+          <View style={[styles.empty, { backgroundColor: c.surface }]}>
+            <Icon name="vinyl" size={28} color={c.ink3} />
+            <Text style={[Type.headline, { color: c.ink, textAlign: 'center' }]}>{t('playlists.loadFailTitle')}</Text>
+            <Text style={[Type.footnote, { color: c.ink2, textAlign: 'center' }]}>{t('playlists.loadFailBody')}</Text>
+            {onRetry ? (
+              <Pressable
+                onPress={onRetry}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.retryBtn, { backgroundColor: c.accent, opacity: pressed ? 0.9 : 1 }]}>
+                <Text style={styles.retryLabel}>{t('common.tryAgain')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : playlists.length === 0 && !loading ? (
           <View style={[styles.empty, { backgroundColor: c.surface }]}>
             <Icon name="vinyl" size={28} color={c.ink3} />
             <Text style={[Type.headline, { color: c.ink, textAlign: 'center' }]}>{t('playlists.emptyTitle')}</Text>
@@ -184,4 +202,13 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   empty: { borderRadius: Radius.lg, padding: 22, alignItems: 'center', gap: 8 },
+  retryBtn: {
+    marginTop: 6,
+    height: 40,
+    paddingHorizontal: 18,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryLabel: { color: '#fff', fontFamily: Fonts.bold, fontSize: 14 },
 });

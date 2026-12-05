@@ -105,11 +105,6 @@ export function parsePlaylistsPayload(value: unknown): EventPlaylist[] {
   return list.map(parsePlaylist).filter((p): p is EventPlaylist => p != null);
 }
 
-/** True when the Music tab should show the playlist list (not the legacy record). */
-export function shouldUsePlaylistView(playlists: EventPlaylist[] | null | undefined): boolean {
-  return Array.isArray(playlists) && playlists.length > 0;
-}
-
 /** Aggregate must-play / do-not-play counts across all playlists. */
 export function playlistMusicStats(playlists: EventPlaylist[]): {
   songs: number;

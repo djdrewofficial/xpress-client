@@ -6,7 +6,6 @@ import {
   defaultPlaylistForMustPlay,
   playlistAtLimit,
   playlistRowSubtitle,
-  shouldUsePlaylistView,
   type EventPlaylist,
   type PlaylistSong,
 } from '../../lib/playlistsModel.ts';
@@ -63,16 +62,6 @@ test('playlist screen blocks add when at the song limit', () => {
   };
   assert.equal(playlistAtLimit(playlist), true);
   assert.equal(playlistAtLimit({ ...playlist, songLimit: 3 }), false);
-});
-
-test('Music tab chooses playlist list vs legacy record from payload length', () => {
-  assert.equal(shouldUsePlaylistView([]), false);
-  assert.equal(
-    shouldUsePlaylistView([
-      { sectionId: '1', title: 'Cocktail Vibes', songLimit: null, songs: [] },
-    ]),
-    true,
-  );
 });
 
 test('Must Play from song ideas targets the dance-floor playlist', () => {

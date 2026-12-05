@@ -10,7 +10,6 @@ import {
   playlistAtLimit,
   playlistMusicStats,
   playlistRowSubtitle,
-  shouldUsePlaylistView,
   songAddBody,
   songRemoveBody,
   songReorderBody,
@@ -85,16 +84,6 @@ test('parsePlaylist accepts a bare playlist object', () => {
   assert.equal(playlist?.sectionId, 'x');
   assert.equal(playlist?.songLimit, null);
   assert.equal(playlist?.songs.length, 0);
-});
-
-test('shouldUsePlaylistView is true only when playlists exist', () => {
-  assert.equal(shouldUsePlaylistView(undefined), false);
-  assert.equal(shouldUsePlaylistView(null), false);
-  assert.equal(shouldUsePlaylistView([]), false);
-  assert.equal(
-    shouldUsePlaylistView([{ sectionId: '1', title: 'A', songLimit: null, songs: [] }]),
-    true,
-  );
 });
 
 test('playlistRowSubtitle shows count and optional limit', () => {

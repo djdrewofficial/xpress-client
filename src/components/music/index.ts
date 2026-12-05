@@ -1,14 +1,11 @@
 export { AddMusicSheet, SongPicker, useAddMusic } from './AddMusicSheet';
 export type { AddMusicFixtures, AddMusicSection, AddMusicSegment } from './AddMusicSheet';
-export { MusicRecord, RecordVinyl } from './MusicRecord';
+export { RecordVinyl } from './RecordVinyl';
 export { PlaylistsHome } from './PlaylistsHome';
 export { PlaylistDetail } from './PlaylistDetail';
 export {
-  buildMusicRecord,
   classifyMusicPaste,
-  defaultMoment,
   isDoNotPlaySectionTitle,
-  isOpenDancingTitle,
-  musicStats,
+  playlistProvider,
 } from './model';
-export type { MusicMoment, MusicStats, RecordTrack } from './model';
+export type { PasteKind } from './model';
