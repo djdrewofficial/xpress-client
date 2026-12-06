@@ -6,9 +6,7 @@ import { PlaylistsHome } from '@/components/music/PlaylistsHome';
 import { ContentColumn } from '@/components/ui';
 import { useAddMusic } from '@/components/music/AddMusicSheet';
 import { EventSwitcher } from '@/components/EventSwitcher';
-import { MusicContentSafety } from '@/components/moderation/MusicContentSafety';
 import { useAuth } from '@/lib/auth';
-import { managesEvent } from '@/lib/membership';
 import { useT } from '@/lib/i18n';
 import { useEvent } from '@/lib/events';
 import {
@@ -20,13 +18,11 @@ import {
 export default function MusicScreen() {
   const router = useRouter();
   const { t } = useT();
-  const { profile, session } = useAuth();
-  const { event, eventId, events, loading: eventLoading } = useEvent();
+  const { profile } = useAuth();
+  const { eventId, events, loading: eventLoading } = useEvent();
   const [playlists, setPlaylists] = useState<EventPlaylist[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [switcher, setSwitcher] = useState(false);
-  const [safetyReload, setSafetyReload] = useState(0);
-  const [swipeDismiss, setSwipeDismiss] = useState(0);
 
   const load = useCallback(async () => {
     if (!eventId) {
@@ -37,7 +33,6 @@ export default function MusicScreen() {
     try {
       const playlistRows = await loadPlaylists(eventId);
       setPlaylists(playlistRows);
-      setLoadError(false);
     } catch {
       setPlaylists([]);
       setLoadError(true);
@@ -47,7 +42,6 @@ export default function MusicScreen() {
   useFocusEffect(
     useCallback(() => {
       load();
-      setSafetyReload((n) => n + 1);
     }, [load]),
   );
 
@@ -68,7 +62,6 @@ export default function MusicScreen() {
   });
 
   const targetPlaylist = defaultPlaylistForMustPlay(playlists ?? []);
-  const mustPlaySectionId = targetPlaylist?.sectionId ?? null;
   const isStaff = profile?.accountType === 'staff';
   const canSwitch = isStaff || events.length > 1;
 
@@ -89,20 +82,6 @@ export default function MusicScreen() {
       params: { sectionId: playlist.sectionId, eventId },
     });
   };
-
-  const safety = eventId && session?.user.id ? (
-    <MusicContentSafety
-      eventId={eventId}
-      userId={session.user.id}
-      canManage={managesEvent(event, profile?.accountType)}
-      mustPlaySectionId={mustPlaySectionId}
-      onCatalogChanged={() => {
-        void load();
-      }}
-      reloadSignal={safetyReload}
-      dismissSignal={swipeDismiss}
-    />
-  ) : null;
 
   const loading = eventLoading || playlists === null;
 
@@ -127,8 +106,6 @@ export default function MusicScreen() {
             requireTarget((sectionId) => music.open({ sectionId, segment: 'search' }))
           }
           onSwitchEvent={canSwitch ? () => (isStaff ? router.push('/events') : setSwitcher(true)) : undefined}
-          onScrollBeginDrag={() => setSwipeDismiss((n) => n + 1)}
-          afterHero={safety}
         />
       </ContentColumn>
       {music.sheet}

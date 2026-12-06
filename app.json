@@ -82,7 +82,18 @@
         {
           "image": "./src/assets/icon.png",
           "backgroundColor": "#4b328e",
-          "imageWidth": 120
+          "imageWidth": 120,
+          "resizeMode": "contain",
+          "android": {
+            "image": "./src/assets/icon.png",
+            "backgroundColor": "#4b328e",
+            "imageWidth": 120
+          },
+          "ios": {
+            "image": "./src/assets/icon.png",
+            "backgroundColor": "#4b328e",
+            "imageWidth": 120
+          }
         }
       ],
       [

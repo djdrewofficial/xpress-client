@@ -45,7 +45,7 @@ test('welcome shows a plain AI notice without a consent question', () => {
   assert.equal(Object.keys(appEs).some((key) => key.startsWith('ai.')), false);
 });
 
-test('My Event Safety is report/block only; Music owns song ideas and avoid notes', () => {
+test('My Event Safety is report/block only; Music no longer surfaces song ideas', () => {
   assert.equal(appEn['safety.intro'], 'Report or block people and content on this event.');
   assert.equal(appEs['safety.intro'], 'Reporte o bloquee personas y contenido de este evento.');
   assert.equal(appEn['safety.reportContent'], 'Report content');
@@ -54,24 +54,10 @@ test('My Event Safety is report/block only; Music owns song ideas and avoid note
   assert.equal(appEs['safety.concern.answers'], 'Respuestas de planificación');
   assert.equal(appEn['safety.reportRow'], 'Report a person or content');
   assert.equal(appEs['safety.reportRow'], 'Reportar a una persona o contenido');
-  assert.equal(appEn['safety.songIdeas'], 'Song ideas');
-  assert.equal(appEn['safety.avoid'], 'Music to avoid');
-  assert.equal(appEs['safety.songIdeas'], 'Ideas de canciones');
-  assert.equal(appEs['safety.avoid'], 'Música a evitar');
-  assert.equal(
-    appEn['safety.swipeHint'],
-    'Swipe left to remove, right to add to Must Play, then tap to confirm.',
-  );
-  assert.equal(
-    appEs['safety.swipeHint'],
-    'Desliza a la izquierda para quitar y a la derecha para agregar a Imprescindibles; luego toca para confirmar.',
-  );
-  assert.equal(appEn['safety.tapToRemove'], 'Tap to remove');
-  assert.equal(appEs['safety.tapToRemove'], 'Toca para quitar');
-  assert.equal(appEn['safety.tapToMustPlay'], 'Tap to add to Must Play');
-  assert.equal(appEs['safety.tapToMustPlay'], 'Toca para agregar a Imprescindibles');
-  assert.match(appEn['safety.addedMustPlay'], /Must Play/);
-  assert.match(appEs['safety.addedMustPlay'], /Imprescindibles/);
+  assert.equal(appEn['safety.reportEmpty'], 'Nothing to review here. Report songs from the Music tab.');
+  assert.equal(appEs['safety.reportEmpty'], 'Nada que revisar aquí. Reporte canciones desde la pestaña Música.');
+  assert.equal(Object.keys(appEn).some((key) => key.startsWith('safety.songIdeas') || key === 'safety.avoid' || key === 'safety.swipeHint'), false);
+  assert.equal(Object.keys(appEs).some((key) => key.startsWith('safety.songIdeas') || key === 'safety.avoid' || key === 'safety.swipeHint'), false);
 });
 
 test('type scale leaves production sizes alone and grows a preview', () => {
