@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ReorderableList, {
   useReorderableDrag,
@@ -56,6 +56,18 @@ export function PlaylistDetail({
     () => [...playlist.songs].sort((a, b) => a.sortOrder - b.sortOrder),
     [playlist.songs],
   );
+
+  // Resolve iTunes preview URLs for the first visible rows before tap.
+  useEffect(() => {
+    preview.preload(
+      data.map((song) => ({
+        title: song.title,
+        artist: song.artist,
+        previewUrl: song.previewUrl,
+      })),
+      10,
+    );
+  }, [data, preview.preload]);
 
   const onDragReorder = useCallback(
     ({ from, to }: ReorderableListReorderEvent) => {
@@ -119,6 +131,7 @@ export function PlaylistDetail({
                 song={item}
                 index={index}
                 playingId={preview.playingId}
+                loadingId={preview.loadingId}
                 onTogglePlay={preview.togglePlay}
               />
             )}
@@ -155,14 +168,15 @@ export function PlaylistDetail({
                 leading={
                   <SongArtPlay
                     title={item.title}
-                    artworkUrl={null}
+                    artworkUrl={item.artworkUrl}
                     playing={preview.playingId === item.id}
+                    loading={preview.loadingId === item.id}
                     onPress={() =>
                       preview.togglePlay({
                         id: item.id,
                         title: item.title,
                         artist: item.artist,
-                        previewUrl: null,
+                        previewUrl: item.previewUrl,
                       })
                     }
                   />
@@ -216,11 +230,13 @@ function DragSongRow({
   song,
   index,
   playingId,
+  loadingId,
   onTogglePlay,
 }: {
   song: PlaylistSong;
   index: number;
   playingId: string | null;
+  loadingId: string | null;
   onTogglePlay: (track: {
     id: string;
     title: string;
@@ -231,6 +247,7 @@ function DragSongRow({
   const c = useC();
   const { t } = useT();
   const drag = useReorderableDrag();
+  const loading = loadingId === song.id;
   return (
     <Pressable
       onLongPress={drag}
@@ -248,10 +265,21 @@ function DragSongRow({
         ) : null}
       </View>
       <Pressable
-        onPress={() => onTogglePlay({ id: song.id, title: song.title, artist: song.artist, previewUrl: null })}
+        onPress={() =>
+          onTogglePlay({
+            id: song.id,
+            title: song.title,
+            artist: song.artist,
+            previewUrl: song.previewUrl,
+          })
+        }
         hitSlop={8}
         accessibilityRole="button">
-        <PlayPauseIcon playing={playingId === song.id} size={18} color={c.ink2} />
+        {loading ? (
+          <ActivityIndicator size="small" color={c.ink2} />
+        ) : (
+          <PlayPauseIcon playing={playingId === song.id} size={18} color={c.ink2} />
+        )}
       </Pressable>
       <Pressable onLongPress={drag} delayLongPress={120} hitSlop={8} accessibilityLabel={t('row.drag')}>
         <Icon name="drag" size={18} color={c.ink3} />

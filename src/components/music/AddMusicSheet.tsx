@@ -13,16 +13,16 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
-
 import { Button, Icon, PlayPauseIcon, SegmentedControl, useC } from '@/components/ui';
 import { ProviderLogo, type SongProvider } from '@/components/ProviderLogo';
 import { RecordVinyl } from '@/components/music/RecordVinyl';
+import { useSongPreviewPlayer } from '@/components/music/SongArtPlay';
 import { classifyMusicPaste, isDoNotPlaySectionTitle, playlistProvider } from '@/components/music/model';
 import { useT, type TranslationKey } from '@/lib/i18n';
 import { Fonts, Radius, Type } from '@/lib/theme';
 import { addSong, loadSection, type SongRow } from '@/lib/planning';
-import { searchTracks, resolvePreview, type Track } from '@/lib/musicSearch';
+import { searchTracks, type Track } from '@/lib/musicSearch';
+import { rememberPreviewUrl } from '@/lib/songPreviewCache';
 import { importPublicPlaylist, type SpotifyTrack } from '@/lib/spotify';
 import { supabase } from '@/lib/supabase';
 
@@ -214,8 +214,7 @@ export function AddMusicSheet({
   const c = useC();
   const { t } = useT();
   const insets = useSafeAreaInsets();
-  const player = useAudioPlayer(null);
-  const status = useAudioPlayerStatus(player);
+  const preview = useSongPreviewPlayer();
   const inputRef = useRef<TextInput>(null);
   const importRef = useRef<TextInput>(null);
   const searchSeq = useRef(0);
@@ -236,7 +235,6 @@ export function AddMusicSheet({
   const [linkNote, setLinkNote] = useState<string | null>(null);
   const [added, setAdded] = useState<Record<string, 'busy' | 'done'>>({});
   const [sessionCount, setSessionCount] = useState(0);
-  const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [titles, setTitles] = useState<Set<string>>(new Set());
   /** Provider ids already on this moment. Search checks match these, not the title. */
   const [catalogKeys, setCatalogKeys] = useState<Set<string>>(new Set());
@@ -265,13 +263,6 @@ export function AddMusicSheet({
   const sectionLabel = section?.label;
 
   useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
-  }, []);
-  useEffect(() => {
-    if (status.didJustFinish) setPlayingKey(null);
-  }, [status.didJustFinish]);
-
-  useEffect(() => {
     if (sectionSeen.current === sectionId) return;
     sectionSeen.current = sectionId;
     setAdded({});
@@ -289,8 +280,7 @@ export function AddMusicSheet({
     }
     if (!wasVisible.current) return;
     wasVisible.current = false;
-    try { player.pause(); } catch { /* already stopped */ }
-    setPlayingKey(null);
+    preview.stop();
     setAdded({});
     catalogRef.current = new Set();
     looseRef.current = new Set();
@@ -311,7 +301,23 @@ export function AddMusicSheet({
     setImporting(false);
     setPicking(false);
     inflight.current.clear();
-  }, [visible, player]);
+  }, [visible, preview.stop]);
+
+  // Warm preview URLs for the first search hits so the first tap is not a network wait.
+  useEffect(() => {
+    if (!visible || results.length === 0) return;
+    for (const track of results.slice(0, 10)) {
+      if (track.previewUrl) rememberPreviewUrl(track.title, track.artist, track.previewUrl);
+    }
+    preview.preload(
+      results.map((track) => ({
+        title: track.title,
+        artist: track.artist,
+        previewUrl: track.previewUrl,
+      })),
+      10,
+    );
+  }, [results, visible, preview.preload]);
 
   useEffect(() => {
     if (!visible) return;
@@ -463,27 +469,19 @@ export function AddMusicSheet({
     return () => clearTimeout(timer);
   }, [query, tab, visible, step, showPreview]);
 
-  const togglePlay = useCallback(async (item: PickItem) => {
-    if (playingKey === item.key) {
-      try { player.pause(); } catch { /* already stopped */ }
-      setPlayingKey(null);
-      return;
-    }
-    let url = item.previewUrl;
-    if (!url && !fixturesRef.current) url = await resolvePreview(item.title, item.artist ?? '');
-    if (!url) {
-      setPlayingKey(null);
-      return;
-    }
-    try {
-      player.replace({ uri: url });
-      player.seekTo(0);
-      player.play();
-      setPlayingKey(item.key);
-    } catch {
-      setPlayingKey(null);
-    }
-  }, [playingKey, player]);
+  const togglePlay = useCallback(
+    (item: PickItem) => {
+      if (fixturesRef.current && !item.previewUrl) return;
+      if (item.previewUrl) rememberPreviewUrl(item.title, item.artist, item.previewUrl);
+      void preview.togglePlay({
+        id: item.key,
+        title: item.title,
+        artist: item.artist,
+        previewUrl: item.previewUrl,
+      });
+    },
+    [preview.togglePlay],
+  );
 
   const handleAdd = useCallback(async (item: PickItem) => {
     const title = titleKey(item.title);
@@ -688,7 +686,8 @@ export function AddMusicSheet({
                         results={results}
                         linkNote={linkNote}
                         stateFor={stateFor}
-                        playingKey={playingKey}
+                        playingKey={preview.playingId}
+                        loadingKey={preview.loadingId}
                         onPlay={togglePlay}
                         onAdd={handleAdd}
                       />
@@ -736,6 +735,7 @@ function SearchResults({
   linkNote,
   stateFor,
   playingKey,
+  loadingKey,
   onPlay,
   onAdd,
 }: {
@@ -745,6 +745,7 @@ function SearchResults({
   linkNote: string | null;
   stateFor: (item: PickItem) => 'busy' | 'done' | undefined;
   playingKey: string | null;
+  loadingKey: string | null;
   onPlay: (item: PickItem) => void;
   onAdd: (item: PickItem) => void;
 }) {
@@ -759,7 +760,15 @@ function SearchResults({
     <View style={{ gap: 0 }}>
       <Text style={[Type.label, { color: c.ink3, marginBottom: 4 }]}>{t('add.songs')}</Text>
       {results.map(fromTrack).map((item, index) => (
-        <ResultRow key={`${item.key}:${index}`} item={item} playing={playingKey === item.key} state={stateFor(item)} onPlay={() => onPlay(item)} onAdd={() => onAdd(item)} />
+        <ResultRow
+          key={`${item.key}:${index}`}
+          item={item}
+          playing={playingKey === item.key}
+          loading={loadingKey === item.key}
+          state={stateFor(item)}
+          onPlay={() => onPlay(item)}
+          onAdd={() => onAdd(item)}
+        />
       ))}
     </View>
   );
@@ -826,12 +835,14 @@ function ProviderLine({ provider, title, detail }: { provider: SongProvider; tit
 function ResultRow({
   item,
   playing,
+  loading = false,
   state,
   onPlay,
   onAdd,
 }: {
   item: PickItem;
   playing: boolean;
+  loading?: boolean;
   state?: 'busy' | 'done';
   onPlay: () => void;
   onAdd: () => void;
@@ -848,7 +859,13 @@ function ResultRow({
             <Icon name="waveform" size={18} color="#fff" />
           </LinearGradient>
         )}
-        <View style={styles.playOverlay}><PlayPauseIcon playing={playing} size={14} color="#fff" /></View>
+        <View style={styles.playOverlay}>
+          {loading ? (
+            <ActivityIndicator color="#fff" style={{ transform: [{ scale: 0.65 }] }} />
+          ) : (
+            <PlayPauseIcon playing={playing} size={14} color="#fff" />
+          )}
+        </View>
       </Pressable>
       <View style={{ flex: 1 }}>
         <Text style={{ color: c.ink, fontFamily: Fonts.semibold, fontSize: 15 }} numberOfLines={1}>{item.title}</Text>

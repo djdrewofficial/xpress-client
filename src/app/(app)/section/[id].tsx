@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
-import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { SafetyLinks } from '@/components/moderation/SafetyLinks';
 import { useModeration } from '@/components/moderation/useModeration';
 import { PhotoBoothSection } from '@/components/PhotoBoothSection';
 import { SongPicker } from '@/components/music/AddMusicSheet';
+import { useSongPreviewPlayer } from '@/components/music/SongArtPlay';
 import { VendorTeam } from '@/components/VendorTeam';
 import { MomentBody, type MomentSong, type MomentTab } from '@/components/plan/MomentBody';
 import { isDanceFloorSection, momentEyebrow, momentNumber } from '@/components/plan/model';
@@ -17,7 +17,6 @@ import { useT } from '@/lib/i18n';
 import { noteSeedFromFeed } from '@/lib/moderatedDisplay';
 import { hideContent, loadEventContent } from '@/lib/moderation';
 import { managesEvent, roleForEvent } from '@/lib/membership';
-import { resolvePreview } from '@/lib/musicSearch';
 import {
   loadMyLikes,
   loadOverview,
@@ -81,13 +80,7 @@ export default function SectionScreen() {
   const [picker, setPicker] = useState(false);
   const [pickingTime, setPickingTime] = useState(false);
 
-  const player = useAudioPlayer(null);
-  const status = useAudioPlayerStatus(player);
-  const [playingId, setPlayingId] = useState<string | null>(null);
-
-  useEffect(() => { setAudioModeAsync({ playsInSilentMode: true }).catch(() => {}); }, []);
-  useEffect(() => () => { try { player.pause(); } catch { /* released */ } }, [player]);
-  useEffect(() => { if (status.didJustFinish) setPlayingId(null); }, [status.didJustFinish]);
+  const preview = useSongPreviewPlayer();
 
   const loadGen = useRef(0);
   const load = useCallback(async () => {
@@ -263,14 +256,26 @@ export default function SectionScreen() {
     if (!(await updateSongNote(song.id, note))) { failed(); load(); }
   };
 
-  const onPlay = async (song: MomentSong) => {
-    if (playingId === song.id) { try { player.pause(); } catch { /* noop */ } setPlayingId(null); return; }
+  const onPlay = (song: MomentSong) => {
     const row = songs.find((s) => s.id === song.id);
-    let url = song.previewUrl ?? row?.preview_url ?? null;
-    if (!url) url = await resolvePreview(song.title, song.artist ?? '');
-    if (!url) { setPlayingId(null); return; }
-    try { player.replace({ uri: url }); player.seekTo(0); player.play(); setPlayingId(song.id); } catch { setPlayingId(null); }
+    void preview.togglePlay({
+      id: song.id,
+      title: song.title,
+      artist: song.artist,
+      previewUrl: song.previewUrl ?? row?.preview_url ?? null,
+    });
   };
+
+  useEffect(() => {
+    preview.preload(
+      songs.map((s) => ({
+        title: s.title,
+        artist: s.artist,
+        previewUrl: s.preview_url,
+      })),
+      10,
+    );
+  }, [songs, preview.preload]);
 
   const saveTime = async (time: string | null) => {
     setPickingTime(false);
@@ -362,7 +367,7 @@ export default function SectionScreen() {
         onRemove={onRemove}
         onSaveNote={onSaveNote}
         onPlay={onPlay}
-        playingId={playingId}
+        playingId={preview.playingId}
         special={special}
         sectionId={Array.isArray(id) ? id[0] : id}
         isStaff={profile?.accountType === 'staff'}
