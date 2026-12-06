@@ -49,8 +49,17 @@ export function SocialPrompt() {
     else setState(null);
   };
 
+  const dismiss = () => {
+    if (busy) return;
+    if (step === 1) {
+      void resolve(true);
+      return;
+    }
+    setState(null);
+  };
+
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={dismiss}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.backdrop}>
         <View style={[styles.card, { backgroundColor: c.bg, borderColor: c.border }]}>
           {step === 1 ? (
