@@ -1,6 +1,7 @@
 import { createElement, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Linking,
   Platform,
   StyleSheet,
@@ -19,6 +20,7 @@ import { Fonts, Type } from '@/lib/theme';
  * - JS enabled so iframe booking widgets (e.g. HighLevel) work
  * - No RN↔JS bridges / onMessage handlers
  * - Navigation limited to allowedOrigins; other https links open externally
+ * - Android hardware back steps through WebView history before leaving the screen
  * - On web, react-native-webview is unavailable — use a sandboxed iframe instead
  * Full-bleed embed (no card chrome). Loading spinner + browser fallback only.
  */
@@ -48,12 +50,15 @@ export function SafeEmbedWebView({
     [bodyHtml, embedHtml, background, ink, ink2],
   );
   const opened = useRef(new Set<string>());
+  const webRef = useRef<WebView>(null);
+  const canGoBackRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setLoading(true);
     setFailed(false);
+    canGoBackRef.current = false;
   }, [html]);
 
   // Web iframe has no reliable load/error for srcDoc; clear the spinner shortly.
@@ -62,6 +67,16 @@ export function SafeEmbedWebView({
     const timer = setTimeout(() => setLoading(false), 450);
     return () => clearTimeout(timer);
   }, [html]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!canGoBackRef.current) return false;
+      webRef.current?.goBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
 
   const openBooking = () => {
     const url = (bookingUrl ?? '').trim();
@@ -99,6 +114,7 @@ export function SafeEmbedWebView({
         </View>
       ) : (
         <WebView
+          ref={webRef}
           originWhitelist={['*', ...origins]}
           source={{ html, baseUrl: 'https://xos.xpressdjs.com' }}
           style={styles.fill}
@@ -131,6 +147,7 @@ export function SafeEmbedWebView({
             return false;
           }}
           onNavigationStateChange={(nav: WebViewNavigation): void => {
+            canGoBackRef.current = nav.canGoBack;
             const decision = allowWebViewNavigation(nav.url, origins);
             if (decision === 'external') openExternalOnce(nav.url, opened.current);
           }}

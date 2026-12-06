@@ -14,9 +14,8 @@ const RESULT_KEY: Record<Exclude<SocialResult, { ok: true }>['reason'], Translat
 };
 
 /**
- * Apple and Google sit together. App Store guideline 4.8: if Google is offered,
- * Sign in with Apple must be offered too, at the same size. Android does not
- * show Google without Apple.
+ * Apple + Google on iOS (App Store 4.8: if Google is offered, Apple must be too).
+ * Google only on Android (Apple Sign In is not available there).
  */
 export function SocialButtons({ onError }: { onError: (key: TranslationKey | null) => void }) {
   const c = useC();
@@ -33,9 +32,11 @@ export function SocialButtons({ onError }: { onError: (key: TranslationKey | nul
   const [appleType, setAppleType] = useState<number | null>(null);
   const [appleStyle, setAppleStyle] = useState<number | null>(null);
   const buttonWidth = Math.max(240, width - 40);
+  const showApple = Platform.OS === 'ios';
+  const showGoogle = Platform.OS === 'ios' || Platform.OS === 'android';
 
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
+    if (!showApple) return;
     let cancelled = false;
     import('expo-apple-authentication')
       .then((mod) => {
@@ -50,9 +51,9 @@ export function SocialButtons({ onError }: { onError: (key: TranslationKey | nul
     return () => {
       cancelled = true;
     };
-  }, [scheme]);
+  }, [scheme, showApple]);
 
-  if (Platform.OS !== 'ios') return null;
+  if (!showApple && !showGoogle) return null;
 
   async function finish(result: SocialResult, missingKey: TranslationKey) {
     if (result.ok || result.reason === 'cancelled') {
@@ -69,34 +70,38 @@ export function SocialButtons({ onError }: { onError: (key: TranslationKey | nul
   return (
     <View style={{ gap: 12 }}>
       <Text style={[Type.footnote, styles.or, { color: c.ink3 }]}>{t('login.or')}</Text>
-      {AppleButton && appleType != null && appleStyle != null ? (
-        <AppleButton
-          buttonType={appleType}
-          buttonStyle={appleStyle}
-          cornerRadius={27}
-          style={{ width: buttonWidth, height: 54 }}
-          onPress={() => {
-            onError(null);
-            signInWithApple().then((result) => finish(result, 'login.socialUnavailable'));
-          }}
-        />
-      ) : (
+      {showApple ? (
+        AppleButton && appleType != null && appleStyle != null ? (
+          <AppleButton
+            buttonType={appleType}
+            buttonStyle={appleStyle}
+            cornerRadius={27}
+            style={{ width: buttonWidth, height: 54 }}
+            onPress={() => {
+              onError(null);
+              signInWithApple().then((result) => finish(result, 'login.socialUnavailable'));
+            }}
+          />
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => signInWithApple().then((result) => finish(result, 'login.socialUnavailable'))}
+            style={[styles.fallback, { backgroundColor: scheme === 'dark' ? '#ffffff' : '#000000' }]}>
+            <Text style={[styles.fallbackLabel, { color: scheme === 'dark' ? '#000000' : '#ffffff' }]}>{t('login.apple')}</Text>
+          </Pressable>
+        )
+      ) : null}
+      {showGoogle ? (
         <Pressable
           accessibilityRole="button"
-          onPress={() => signInWithApple().then((result) => finish(result, 'login.socialUnavailable'))}
-          style={[styles.fallback, { backgroundColor: scheme === 'dark' ? '#ffffff' : '#000000' }]}>
-          <Text style={[styles.fallbackLabel, { color: scheme === 'dark' ? '#000000' : '#ffffff' }]}>{t('login.apple')}</Text>
+          onPress={() => {
+            onError(null);
+            signInWithGoogle().then((result) => finish(result, 'login.socialMissing'));
+          }}
+          style={[styles.fallback, { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1.5 }]}>
+          <Text style={[styles.fallbackLabel, { color: c.ink }]}>{t('login.google')}</Text>
         </Pressable>
-      )}
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          onError(null);
-          signInWithGoogle().then((result) => finish(result, 'login.socialMissing'));
-        }}
-        style={[styles.fallback, { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1.5 }]}>
-        <Text style={[styles.fallbackLabel, { color: c.ink }]}>{t('login.google')}</Text>
-      </Pressable>
+      ) : null}
     </View>
   );
 }

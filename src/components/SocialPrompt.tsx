@@ -51,7 +51,7 @@ export function SocialPrompt() {
 
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.backdrop}>
         <View style={[styles.card, { backgroundColor: c.bg, borderColor: c.border }]}>
           {step === 1 ? (
             <>

@@ -70,17 +70,23 @@ export async function signInWithApple(): Promise<SocialResult> {
 /**
  * Google ID token via the native SDK. This SDK build does not put a nonce in the
  * token, so Supabase's Google provider needs "Skip nonce check" turned on.
- * Apple stays beside this button whenever it is shown.
+ * Android needs the Web client id (token audience) plus an Android OAuth client
+ * registered for package + signing SHA-1. iOS also needs the iOS client id
+ * (and its reversed URL scheme compiled in via app.config.ts).
  */
 export async function signInWithGoogle(): Promise<SocialResult> {
   const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim();
   const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim();
-  if (!webClientId || !iosClientId) return { ok: false, reason: 'missing' };
+  if (!webClientId) return { ok: false, reason: 'missing' };
+  if (Platform.OS === 'ios' && !iosClientId) return { ok: false, reason: 'missing' };
   let cancelCode = 'SIGN_IN_CANCELLED';
   try {
     const { GoogleSignin, statusCodes } = await import('@react-native-google-signin/google-signin');
     cancelCode = statusCodes.SIGN_IN_CANCELLED;
-    GoogleSignin.configure({ webClientId, iosClientId });
+    GoogleSignin.configure({
+      webClientId,
+      ...(iosClientId ? { iosClientId } : {}),
+    });
     if (Platform.OS === 'android') {
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
     }
