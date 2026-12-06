@@ -19,11 +19,14 @@ function googleIosUrlScheme(): string {
 }
 
 /**
- * FCM / Google Services for Android push. Drop `google-services.json` at the
- * repo root (gitignored) before an Android production build; this wires it in
- * only when the file is present so local prebuild still works without it.
+ * FCM / Google Services for Android push. Prefer `GOOGLE_SERVICES_JSON` when
+ * EAS injects a temp file path on the build machine; otherwise use
+ * `./google-services.json` at the repo root if present (gitignored). Returns
+ * undefined when neither exists so local prebuild still works without it.
  */
 function androidGoogleServicesFile(): string | undefined {
+  const fromEnv = process.env.GOOGLE_SERVICES_JSON;
+  if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
   const candidate = path.join(__dirname, 'google-services.json');
   return fs.existsSync(candidate) ? './google-services.json' : undefined;
 }
