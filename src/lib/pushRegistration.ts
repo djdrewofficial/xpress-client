@@ -51,6 +51,18 @@ export async function syncPushRegistration(authUserId: string | null): Promise<{
       }),
     });
 
+    // Android 13+ only prompts after at least one channel exists; create before
+    // requesting permission / fetching the Expo push token.
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', {
+        name: 'Xpress DJs',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#4b328e',
+        sound: 'default',
+      });
+    }
+
     if (!Device.isDevice) return { registered: false, token: null, reason: 'simulator' };
 
     const prefs = await loadNotificationPrefs(authUserId);

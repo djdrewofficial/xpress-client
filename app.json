@@ -40,11 +40,37 @@
     "android": {
       "package": "com.xpressentertainment.client",
       "adaptiveIcon": {
-        "foregroundImage": "./src/assets/icon.png",
-        "backgroundColor": "#4b328e"
+        "foregroundImage": "./src/assets/android/adaptive-icon-foreground.png",
+        "backgroundColor": "#4b328e",
+        "monochromeImage": "./src/assets/android/adaptive-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": []
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "category": ["BROWSABLE", "DEFAULT"],
+          "data": [
+            {
+              "scheme": "https",
+              "host": "xos.xpressdjs.com",
+              "pathPrefix": "/auth"
+            },
+            {
+              "scheme": "https",
+              "host": "xos.xpressdjs.com",
+              "pathPrefix": "/j"
+            }
+          ]
+        }
+      ]
     },
     "web": {
       "output": "static"
@@ -62,7 +88,8 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       [
@@ -80,8 +107,9 @@
       [
         "expo-notifications",
         {
-          "icon": "./src/assets/icon.png",
+          "icon": "./src/assets/android/notification-icon.png",
           "color": "#4b328e",
+          "defaultChannel": "default",
           "sounds": [],
           "enableBackgroundRemoteNotifications": false
         }

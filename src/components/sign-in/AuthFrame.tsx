@@ -31,12 +31,17 @@ export function AuthFrame({
   const [keyboardOpen, setKeyboardOpen] = useState(() => KeyboardController.isVisible());
 
   useEffect(() => {
-    const show = KeyboardEvents.addListener('keyboardWillShow', (event) => {
+    // keyboardWillShow is reliable on iOS; Android often only fires DidShow.
+    const willShow = KeyboardEvents.addListener('keyboardWillShow', (event) => {
+      if (event.height > 0) setKeyboardOpen(true);
+    });
+    const didShow = KeyboardEvents.addListener('keyboardDidShow', (event) => {
       if (event.height > 0) setKeyboardOpen(true);
     });
     const hide = KeyboardEvents.addListener('keyboardDidHide', () => setKeyboardOpen(false));
     return () => {
-      show.remove();
+      willShow.remove();
+      didShow.remove();
       hide.remove();
     };
   }, []);

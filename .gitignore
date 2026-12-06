@@ -5,6 +5,9 @@ web-build/
 *.log
 .env
 .env.local
-ios/
-android/
+/ios/
+/android/
 .DS_Store
+# Firebase / FCM for Android push (provided by Drew before production builds)
+google-services.json
+GoogleService-Info.plist

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { AuthFrame } from '@/components/sign-in/AuthFrame';
@@ -165,7 +165,9 @@ export function SignInScreen() {
       <View style={{ gap: 12 }}>
         <Button label={t('login.choiceEmail')} variant="ghost" onPress={() => { setError(null); setStep('email'); }} disabled={busy != null} />
         <Button label={t('login.choiceGoogle')} variant="ghost" onPress={() => chooseSocial('google')} disabled={busy != null} />
-        <Button label={t('login.choiceApple')} variant="ghost" onPress={() => chooseSocial('apple')} disabled={busy != null} />
+        {Platform.OS === 'ios' ? (
+          <Button label={t('login.choiceApple')} variant="ghost" onPress={() => chooseSocial('apple')} disabled={busy != null} />
+        ) : null}
       </View>
       <PolicyLinks note onPrivacy={() => setLegal('privacy')} onTerms={() => setLegal('terms')} />
       <LegalSheet visible={legal != null} doc={legal} onClose={() => setLegal(null)} />
