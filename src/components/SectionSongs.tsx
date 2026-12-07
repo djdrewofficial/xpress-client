@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
-import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 
+import { useSongPreviewPlayer } from '@/components/music/SongArtPlay';
 import { Icon, PlayPauseIcon, useC, type IconName } from '@/components/ui';
 import { Brand, Radius, Space } from '@/lib/theme';
-import { resolvePreview } from '@/lib/musicSearch';
 import { removeSong, setDoNotPlay, setMustPlay, updateSongNote, type SongRow } from '@/lib/planning';
 
 const RED = '#e0584f';
@@ -23,37 +22,32 @@ export function SectionSongs({
   allowDoNotPlay?: boolean;
 }) {
   const c = useC();
-  const player = useAudioPlayer(null);
-  const status = useAudioPlayerStatus(player);
-  const [playingId, setPlayingId] = useState<string | null>(null);
+  const preview = useSongPreviewPlayer();
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
 
-  useEffect(() => { setAudioModeAsync({ playsInSilentMode: true }).catch(() => {}); }, []);
-  // Stop and release audio when this component unmounts.
-  useEffect(() => () => { try { player.pause(); } catch {} }, [player]);
-  // Reset the ▶/⏸ state when a preview plays to its end on its own.
-  useEffect(() => { if (status.didJustFinish) setPlayingId(null); }, [status.didJustFinish]);
-  // If the playing song scrolls out of the visible slice (e.g. "Show fewer"),
-  // stop it — its row (and pause control) is gone.
   useEffect(() => {
-    if (playingId && !songs.some((s) => s.id === playingId)) {
-      try { player.pause(); } catch {}
-      setPlayingId(null);
-    }
-  }, [songs, playingId, player]);
+    preview.preload(
+      songs.map((s) => ({ title: s.title, artist: s.artist, previewUrl: s.preview_url })),
+      10,
+    );
+  }, [songs, preview.preload]);
 
   const patch = useCallback((id: string, p: Partial<SongRow>) => setSongs((prev) => prev.map((s) => (s.id === id ? { ...s, ...p } : s))), [setSongs]);
 
   const failed = () => Alert.alert("Couldn't save", 'Please check your connection and try again.');
 
-  const togglePlay = useCallback(async (s: SongRow) => {
-    if (playingId === s.id) { try { player.pause(); } catch {} setPlayingId(null); return; }
-    let url = s.preview_url;
-    if (!url) url = await resolvePreview(s.title, s.artist ?? '');
-    if (!url) { setPlayingId(null); return; }
-    try { player.replace({ uri: url }); player.seekTo(0); player.play(); setPlayingId(s.id); } catch { setPlayingId(null); }
-  }, [playingId, player]);
+  const togglePlay = useCallback(
+    (s: SongRow) => {
+      void preview.togglePlay({
+        id: s.id,
+        title: s.title,
+        artist: s.artist,
+        previewUrl: s.preview_url,
+      });
+    },
+    [preview.togglePlay],
+  );
 
   // Optimistic writes that roll back (and warn) if the server rejects them.
   const onMust = async (s: SongRow) => {
@@ -89,7 +83,13 @@ export function SectionSongs({
               ) : (
                 <View style={[styles.art, { backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' }]}><Icon name="music" size={20} color={c.ink3} /></View>
               )}
-              <View style={styles.playOverlay}><PlayPauseIcon playing={playingId === s.id} size={16} color="#fff" /></View>
+              <View style={styles.playOverlay}>
+                {preview.loadingId === s.id ? (
+                  <ActivityIndicator color="#fff" style={{ transform: [{ scale: 0.7 }] }} />
+                ) : (
+                  <PlayPauseIcon playing={preview.playingId === s.id} size={16} color="#fff" />
+                )}
+              </View>
             </Pressable>
             <View style={{ flex: 1 }}>
               <Text style={{ color: c.text, fontWeight: '600', fontSize: 14, textDecorationLine: s.do_not_play ? 'line-through' : 'none' }} numberOfLines={1}>{s.title}</Text>

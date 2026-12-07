@@ -11,6 +11,9 @@ export type PlaylistSong = {
   sortOrder: number;
   likeCount: number;
   likedByMe: boolean;
+  /** Present when the API includes them — used for artwork + fast preview play. */
+  artworkUrl?: string | null;
+  previewUrl?: string | null;
 };
 
 /** A playlist moment (planning section with is_playlist). */
@@ -78,6 +81,8 @@ export function parsePlaylistSong(value: unknown): PlaylistSong | null {
     sortOrder: num(row.sortOrder) ?? 0,
     likeCount: num(row.likeCount) ?? 0,
     likedByMe: flag(row.likedByMe),
+    artworkUrl: str(row.artworkUrl) ?? str(row.artwork_url),
+    previewUrl: str(row.previewUrl) ?? str(row.preview_url),
   };
 }
 

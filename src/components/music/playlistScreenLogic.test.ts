@@ -64,7 +64,7 @@ test('playlist screen blocks add when at the song limit', () => {
   assert.equal(playlistAtLimit({ ...playlist, songLimit: 3 }), false);
 });
 
-test('Must Play from song ideas targets the dance-floor playlist', () => {
+test('default Must Play / Add music target prefers the dance-floor playlist', () => {
   const playlists: EventPlaylist[] = [
     { sectionId: 'prelude', title: 'Ceremony Prelude (Guest Arrival)', songLimit: null, songs: [] },
     { sectionId: 'dance', title: 'Dance Floor Suggestions', songLimit: 50, songs: [] },

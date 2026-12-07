@@ -28,6 +28,8 @@ test('parsePlaylistSong maps camelCase API fields', () => {
     sortOrder: 2,
     likeCount: 3,
     likedByMe: true,
+    artworkUrl: 'https://example.com/art.jpg',
+    previewUrl: 'https://example.com/prev.m4a',
   });
   assert.deepEqual(song, {
     id: 's1',
@@ -41,6 +43,8 @@ test('parsePlaylistSong maps camelCase API fields', () => {
     sortOrder: 2,
     likeCount: 3,
     likedByMe: true,
+    artworkUrl: 'https://example.com/art.jpg',
+    previewUrl: 'https://example.com/prev.m4a',
   });
 });
 

@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,7 +15,6 @@ import { Fonts, Radius, Shadow, Type } from '@/lib/theme';
 /**
  * Music tab playlist list.
  * Shows a compact hero (totals + must / do-not-play), then one row per playlist.
- * Song ideas / Music to avoid stay in `afterHero` (MusicContentSafety).
  */
 export function PlaylistsHome({
   playlists,
@@ -29,8 +27,6 @@ export function PlaylistsHome({
   onSearch,
   onSwitchEvent,
   onRetry,
-  afterHero,
-  onScrollBeginDrag,
 }: {
   playlists: EventPlaylist[];
   loading?: boolean;
@@ -42,8 +38,6 @@ export function PlaylistsHome({
   onSearch: () => void;
   onSwitchEvent?: () => void;
   onRetry?: () => void;
-  afterHero?: ReactNode;
-  onScrollBeginDrag?: () => void;
 }) {
   const c = useC();
   const { t, locale } = useT();
@@ -77,8 +71,7 @@ export function PlaylistsHome({
 
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: bottomPad, gap: 14 }}
-        showsVerticalScrollIndicator={false}
-        onScrollBeginDrag={onScrollBeginDrag}>
+        showsVerticalScrollIndicator={false}>
         <LinearGradient colors={['#241447', '#3d2278', '#5a2d88']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.card}>
           <View style={styles.vinyl} pointerEvents="none">
             <RecordVinyl />
@@ -105,8 +98,6 @@ export function PlaylistsHome({
             <Stat value={loading ? '—' : String(stats.doNotPlay)} label={t('playlists.doNotPlay')} tone="red" />
           </View>
         </LinearGradient>
-
-        {afterHero}
 
         {error && !loading ? (
           <View style={[styles.empty, { backgroundColor: c.surface }]}>

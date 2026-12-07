@@ -4,6 +4,7 @@ import { LogBox, Pressable, ScrollView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
+import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, DMSerifDisplay_400Regular, DMSerifDisplay_400Regular_Italic } from '@expo-google-fonts/dm-serif-display';
 import {
   Montserrat_400Regular,
@@ -19,8 +20,13 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 import { resetNavigationAction, rootAuthDestination } from '@/lib/recoveryGate';
 import { finishAuthAdopt, startAuthAdopt } from '@/lib/recoveryLink';
 import { LocaleProvider } from '@/lib/i18n';
-import { BrandSplash } from '@/components/BrandSplash';
 import { patchTextFonts } from '@/lib/fontPatch';
+import { Brand } from '@/lib/theme';
+
+// Keep the native splash up until fonts + auth are ready. Without this, Expo
+// hides the native splash as soon as JS mounts, then the old BrandSplash played
+// a second, different purple/[X] screen ("Loading…" / "Connecting…").
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // The Timeline's nested drag lists (react-native-reorderable-list's
 // NestedReorderableList with scrollable=false inside ScrollViewContainer) are the
@@ -37,6 +43,9 @@ try {
 } catch (e) {
   patchError = e;
 }
+
+/** Matches expo-splash-screen `backgroundColor` so any brief gap stays seamless. */
+const SPLASH_BG = Brand.purple;
 
 function ErrorScreen({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const e = error as { message?: string; stack?: string } | undefined;
@@ -57,13 +66,6 @@ function ErrorScreen({ error, onRetry }: { error: unknown; onRetry?: () => void 
       ) : null}
     </View>
   );
-}
-
-// Animated brand splash (the [X] strokes meeting). Keeps the `label` for
-// stuck-stage diagnosis: a labeled purple screen means we reached JS but a
-// stage hung; a blank white screen means module evaluation threw before React.
-function Splash({ label }: { label: string }) {
-  return <BrandSplash label={label} />;
 }
 
 // expo-router's per-route boundary (catches errors inside screens).
@@ -154,6 +156,27 @@ function RecoveryRedirect() {
   return null;
 }
 
+/**
+ * Holds the native splash until auth finishes loading, then hides it once and
+ * mounts the real navigator. Renders a matching solid purple fill underneath
+ * so Android debug builds (which may drop the native splash early) stay seamless.
+ */
+function SplashGate({ children }: { children: ReactNode }) {
+  const { loading } = useAuth();
+  const hidden = useRef(false);
+
+  useEffect(() => {
+    if (loading || hidden.current) return;
+    hidden.current = true;
+    SplashScreen.hideAsync().catch(() => {});
+  }, [loading]);
+
+  if (loading) {
+    return <View style={{ flex: 1, backgroundColor: SPLASH_BG }} />;
+  }
+  return <>{children}</>;
+}
+
 function RootNavigator() {
   const { session, loading, pendingPasswordReset } = useAuth();
   const destination = rootAuthDestination({
@@ -161,7 +184,11 @@ function RootNavigator() {
     hasSession: !!session,
     pendingPasswordReset,
   });
-  if (destination === 'splash') return <Splash label="Connecting…" />;
+  // SplashGate already waits for !loading; keep a null guard if destination
+  // briefly resolves to splash (e.g. recovery edge timing).
+  if (destination === 'splash') {
+    return <View style={{ flex: 1, backgroundColor: SPLASH_BG }} />;
+  }
   return (
     <>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }}>
@@ -200,29 +227,30 @@ export default function RootLayout() {
     const t = setTimeout(() => setFontTimedOut(true), 2500);
     return () => clearTimeout(t);
   }, []);
-  // Hold the splash long enough for the [X] reveal to play in full, even when
-  // fonts + auth resolve almost instantly on a warm start.
-  const [minSplash, setMinSplash] = useState(true);
-  useEffect(() => {
-    const t = setTimeout(() => setMinSplash(false), 2000);
-    return () => clearTimeout(t);
-  }, []);
-  if ((!fontsLoaded && !fontError && !fontTimedOut) || minSplash) return <Splash label="Loading…" />;
+
+  const fontsReady = fontsLoaded || !!fontError || fontTimedOut;
 
   return (
     <RootBoundary>
       {patchError ? (
         <ErrorScreen error={patchError} />
       ) : (
-        <GestureHandlerRootView style={{ flex: 1 }}>
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: SPLASH_BG }}>
           <KeyboardProvider>
-            <AuthProvider>
-              <LocaleProvider>
-                <StatusBar style="auto" />
-                <IncomingLinks />
-                <RootNavigator />
-              </LocaleProvider>
-            </AuthProvider>
+            {fontsReady ? (
+              <AuthProvider>
+                <LocaleProvider>
+                  <StatusBar style="auto" />
+                  <IncomingLinks />
+                  <SplashGate>
+                    <RootNavigator />
+                  </SplashGate>
+                </LocaleProvider>
+              </AuthProvider>
+            ) : (
+              // Native splash still visible via preventAutoHideAsync.
+              <View style={{ flex: 1, backgroundColor: SPLASH_BG }} />
+            )}
           </KeyboardProvider>
         </GestureHandlerRootView>
       )}

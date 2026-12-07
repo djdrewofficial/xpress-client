@@ -6,9 +6,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 
 import { Logo } from '@/components/Logo';
-import { ContentColumn } from '@/components/ui';
 import { MovingBlobs } from '@/components/MovingBlobs';
-import { useC } from '@/components/ui';
+import { ContentColumn, useC } from '@/components/ui';
 import { useT } from '@/lib/i18n';
 import { Fonts, Gradients, Radius, Type } from '@/lib/theme';
 
@@ -51,6 +50,8 @@ export function AuthFrame({
   // The welcome headline is three lines (English and Spanish). A fixed 280pt
   // hero, clipped, with the panel pulled up 28pt, covered the last line.
   // Size that hero from the logo, the type, and the safe area instead.
+  // On narrow Android widths / large font scale, "Experience" used to clip:
+  // allow shrink-to-fit and a taller line box; never overflow-hide the kicker.
   const showKicker = kicker && !keyboardOpen;
 
   return (
@@ -75,7 +76,13 @@ export function AuthFrame({
               ]}>
               <Logo variant="full" height={keyboardOpen ? 48 : 72} tone="#ffffff" />
               {showKicker ? (
-                <Text style={kickerStyle}>
+                <Text
+                  style={kickerStyle}
+                  allowFontScaling
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                  numberOfLines={4}
+                  maxFontSizeMultiplier={1.35}>
                   {kickerBefore}
                   <Text style={kickerAccentStyle}>{t('login.kickerAccent')}</Text>
                   {kickerAfter}
@@ -104,24 +111,29 @@ export function AuthFrame({
 /** How far the pale panel covers the hero. Matches `panel.marginTop`. */
 const PANEL_OVERLAP = 28;
 /** Purple left between the last headline line and the panel edge. */
-const HERO_BREATH = 20;
+const HERO_BREATH = 28;
 
 const kickerStyle = {
   fontFamily: Fonts.display,
   fontSize: 34,
-  lineHeight: 40,
+  // Display serif needs more than fontSize+6 so ascenders/descenders and a
+  // fourth wrap line are not clipped on Android with large font scale.
+  lineHeight: 44,
   color: '#ffffff',
   textAlign: 'center' as const,
+  alignSelf: 'stretch' as const,
+  width: '100%' as const,
+  paddingHorizontal: 4,
 };
 const kickerAccentStyle = {
   fontFamily: Fonts.displayItalic,
   fontSize: 34,
-  lineHeight: 40,
+  lineHeight: 44,
   color: '#dbaae1',
 };
 
 const styles = StyleSheet.create({
-  heroInner: { alignItems: 'center', paddingHorizontal: 24, gap: 14 },
+  heroInner: { alignItems: 'center', paddingHorizontal: 24, gap: 14, overflow: 'visible' },
   panel: {
     flexGrow: 1,
     marginTop: -PANEL_OVERLAP,
