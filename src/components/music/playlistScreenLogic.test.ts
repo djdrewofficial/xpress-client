@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  applySongReorder,
   defaultPlaylistForMustPlay,
   playlistAtLimit,
   playlistRowSubtitle,
@@ -10,11 +9,21 @@ import {
   type PlaylistSong,
 } from '../../lib/playlistsModel.ts';
 
-/** Mirrors the optimistic reorder path used by the playlist detail screen. */
-function reorderPlaylistLocally(playlist: EventPlaylist, from: number, to: number): EventPlaylist {
+/** Mirrors the optimistic must-play toggle used by the playlist detail screen. */
+function toggleMustLocally(playlist: EventPlaylist, songId: string): EventPlaylist {
   return {
     ...playlist,
-    songs: applySongReorder(playlist.songs, from, to),
+    songs: playlist.songs.map((s) =>
+      s.id === songId ? { ...s, mustPlay: !s.mustPlay, doNotPlay: !s.mustPlay ? false : s.doNotPlay } : s,
+    ),
+  };
+}
+
+/** Mirrors the optimistic remove path used by the playlist detail screen. */
+function removeSongLocally(playlist: EventPlaylist, songId: string): EventPlaylist {
+  return {
+    ...playlist,
+    songs: playlist.songs.filter((s) => s.id !== songId),
   };
 }
 
@@ -35,21 +44,31 @@ function song(id: string, sortOrder: number, extras: Partial<PlaylistSong> = {})
   };
 }
 
-test('playlist screen reorder updates local song order before the API round-trip', () => {
+test('playlist screen must-play toggle flips the flag and clears do-not-play when marking', () => {
+  const playlist: EventPlaylist = {
+    sectionId: 'dance',
+    title: 'Dance Floor Suggestions',
+    songLimit: 20,
+    songs: [song('macarena', 0, { mustPlay: false, doNotPlay: true }), song('b', 1)],
+  };
+  const next = toggleMustLocally(playlist, 'macarena');
+  assert.equal(next.songs[0].mustPlay, true);
+  assert.equal(next.songs[0].doNotPlay, false);
+  const cleared = toggleMustLocally(next, 'macarena');
+  assert.equal(cleared.songs[0].mustPlay, false);
+});
+
+test('playlist screen remove drops the song from the local list', () => {
   const playlist: EventPlaylist = {
     sectionId: 'dance',
     title: 'Dance Floor Suggestions',
     songLimit: 20,
     songs: [song('a', 0), song('b', 1), song('c', 2)],
   };
-  const next = reorderPlaylistLocally(playlist, 2, 0);
+  const next = removeSongLocally(playlist, 'b');
   assert.deepEqual(
     next.songs.map((s) => s.id),
-    ['c', 'a', 'b'],
-  );
-  assert.deepEqual(
-    next.songs.map((s) => s.sortOrder),
-    [0, 1, 2],
+    ['a', 'c'],
   );
 });
 

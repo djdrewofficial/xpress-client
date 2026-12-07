@@ -54,14 +54,27 @@ const PLAYLISTS: EventPlaylist[] = [
       },
       {
         id: 'd2',
-        title: 'Sample Overplayed Song',
-        artist: 'Sample Artist',
+        title: 'Macarena',
+        artist: 'Los del Rio',
         note: null,
         externalUrl: null,
         requestedBy: null,
         mustPlay: false,
-        doNotPlay: true,
+        doNotPlay: false,
         sortOrder: 1,
+        likeCount: 0,
+        likedByMe: false,
+      },
+      {
+        id: 'd3',
+        title: 'Chicken Dance',
+        artist: 'The Emeralds',
+        note: null,
+        externalUrl: null,
+        requestedBy: null,
+        mustPlay: false,
+        doNotPlay: false,
+        sortOrder: 2,
         likeCount: 0,
         likedByMe: false,
       },
@@ -82,7 +95,7 @@ const RESULTS: Track[] = [
 const PLAYLIST: SpotifyTrack[] = [
   track('a1', 'Sample Song One', 'Sample Artist'),
   track('a2', 'Sample Song Two', 'Sample Band'),
-  track('a3', 'Sample Overplayed Song', 'Sample Artist'),
+  track('a3', 'Macarena', 'Los del Rio'),
   track('a4', 'Sample Song Four', 'Sample Duo'),
 ];
 
@@ -132,7 +145,7 @@ export default function DevMusicPreview() {
             fixtures={{
               initialQuery: 'sample',
               searchResults: RESULTS,
-              doNotPlayTitles: ['Sample Overplayed Song'],
+              doNotPlayTitles: [],
               seedAddedKeys: sheet === 'add'
                 ? [
                     resultKey('spotify', 'sample-1', 'Sample Entrance Anthem', 'Sample Artist'),

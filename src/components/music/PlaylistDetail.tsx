@@ -1,51 +1,41 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import ReanimatedSwipeable, {
+  type SwipeableMethods,
+} from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import ReorderableList, {
-  useReorderableDrag,
-  type ReorderableListReorderEvent,
-} from 'react-native-reorderable-list';
 
 import { RecordVinyl } from '@/components/music/RecordVinyl';
 import { SongArtPlay, useSongPreviewPlayer } from '@/components/music/SongArtPlay';
 import { Button, ContentColumn, FocusedStatusBar, Icon, Sheet, TrackRow, useC } from '@/components/ui';
 import { useT } from '@/lib/i18n';
-import {
-  applySongReorder,
-  playlistAtLimit,
-  type EventPlaylist,
-  type PlaylistSong,
-} from '@/lib/playlists';
+import { playlistAtLimit, type EventPlaylist, type PlaylistSong } from '@/lib/playlists';
 import { Fonts, Radius, Shadow, Type } from '@/lib/theme';
 
 /**
- * One playlist's songs: add, remove, and (for hosts) reorder.
+ * One playlist's songs: add, remove, and (for hosts) must-play.
  * Presentational — the route owns load / mutation / AddMusicSheet.
  * Visual language matches PlaylistsHome (serif title, purple hero, cream rows).
+ * Swipe left on a row for Must play / Delete. Do-not-play is not shown here
+ * (Music to Avoid was removed; crossed-out titles belong to that leftover flag).
  */
 export function PlaylistDetail({
   playlist,
   canManage,
   userId = null,
-  reordering,
-  onToggleReorder,
   onBack,
   onAdd,
   onRemove,
-  onReorder,
   onToggleMust,
 }: {
   playlist: EventPlaylist;
   canManage: boolean;
   /** Signed-in user — guests may remove only songs they requested. */
   userId?: string | null;
-  reordering: boolean;
-  onToggleReorder: () => void;
   onBack: () => void;
   onAdd: () => void;
   onRemove: (song: PlaylistSong) => void;
-  onReorder: (orderedIds: string[]) => void;
   onToggleMust?: (song: PlaylistSong) => void;
 }) {
   const c = useC();
@@ -63,7 +53,6 @@ export function PlaylistDetail({
   const songCount = data.length;
   const limit = playlist.songLimit;
   const progress = limit != null && limit > 0 ? Math.min(1, songCount / limit) : null;
-  const canReorder = canManage && songCount > 1;
 
   useEffect(() => {
     preview.preload(
@@ -75,14 +64,6 @@ export function PlaylistDetail({
       10,
     );
   }, [data, preview.preload]);
-
-  const onDragReorder = useCallback(
-    ({ from, to }: ReorderableListReorderEvent) => {
-      const next = applySongReorder(data, from, to);
-      onReorder(next.map((s) => s.id));
-    },
-    [data, onReorder],
-  );
 
   const countLabel =
     limit != null
@@ -129,18 +110,6 @@ export function PlaylistDetail({
               <Text style={styles.addLabel}>{t('playlists.addSong')}</Text>
             </Pressable>
           ) : null}
-          {canReorder ? (
-            <Pressable
-              onPress={onToggleReorder}
-              style={({ pressed }) => [styles.secondaryBtn, { opacity: pressed ? 0.92 : 1 }]}
-              accessibilityRole="button"
-              accessibilityLabel={reordering ? t('playlists.reorderDone') : t('playlists.reorderA11y')}>
-              <Icon name={reordering ? 'check' : 'drag'} size={16} color="#fff" />
-              <Text style={styles.secondaryLabel}>
-                {reordering ? t('playlists.reorderDone') : t('playlists.reorder')}
-              </Text>
-            </Pressable>
-          ) : null}
         </View>
       </LinearGradient>
     </View>
@@ -165,14 +134,14 @@ export function PlaylistDetail({
   );
 
   const footer =
-    songCount > 0 && songCount < 4 && !atLimit && !reordering ? (
+    songCount > 0 && songCount < 4 && !atLimit ? (
       <View style={[styles.hintCard, { backgroundColor: c.surface, borderColor: c.line }]}>
         <Text style={[Type.callout, { color: c.ink, flex: 1 }]}>{t('playlists.fewSongsHint')}</Text>
         <Pressable onPress={onAdd} hitSlop={8} accessibilityRole="button">
           <Text style={[Type.button, { color: c.red }]}>{t('playlists.addSong')}</Text>
         </Pressable>
       </View>
-    ) : songCount > 0 && !atLimit && !reordering ? (
+    ) : songCount > 0 && !atLimit ? (
       <Pressable
         onPress={onAdd}
         style={({ pressed }) => [
@@ -203,18 +172,7 @@ export function PlaylistDetail({
               <Icon name="chev-l" size={22} color={c.ink} />
             </Pressable>
             <View style={{ flex: 1 }} />
-            {canReorder ? (
-              <Pressable
-                onPress={onToggleReorder}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={reordering ? t('playlists.reorderDone') : t('playlists.reorderA11y')}
-                style={[styles.iconBtn, { backgroundColor: reordering ? c.accent : c.surface }, Shadow.card]}>
-                <Icon name={reordering ? 'check' : 'drag'} size={18} color={reordering ? c.onAccent : c.ink} />
-              </Pressable>
-            ) : (
-              <View style={styles.iconBtnSpacer} />
-            )}
+            <View style={styles.iconBtnSpacer} />
           </View>
           <Text
             style={[styles.playlistTitle, { color: c.ink }]}
@@ -233,23 +191,6 @@ export function PlaylistDetail({
             {hero}
             {empty}
           </View>
-        ) : reordering && canManage ? (
-          <ReorderableList
-            data={data}
-            keyExtractor={(item) => item.id}
-            onReorder={onDragReorder}
-            ListHeaderComponent={<View style={{ gap: 14, marginBottom: 4 }}>{hero}</View>}
-            contentContainerStyle={listPad}
-            renderItem={({ item, index }) => (
-              <DragSongRow
-                song={item}
-                index={index}
-                playingId={preview.playingId}
-                loadingId={preview.loadingId}
-                onTogglePlay={preview.togglePlay}
-              />
-            )}
-          />
         ) : (
           <FlatList
             data={data}
@@ -258,30 +199,17 @@ export function PlaylistDetail({
             ListFooterComponent={footer}
             contentContainerStyle={listPad}
             renderItem={({ item, index }) => (
-              <TrackRow
-                index={index + 1}
-                title={item.title}
-                artist={item.artist}
-                mustPlay={item.mustPlay}
-                doNotPlay={item.doNotPlay}
-                note={item.note}
-                onPress={() => setMenu(item)}
-                leading={
-                  <SongArtPlay
-                    title={item.title}
-                    artworkUrl={item.artworkUrl}
-                    playing={preview.playingId === item.id}
-                    loading={preview.loadingId === item.id}
-                    onPress={() =>
-                      preview.togglePlay({
-                        id: item.id,
-                        title: item.title,
-                        artist: item.artist,
-                        previewUrl: item.previewUrl,
-                      })
-                    }
-                  />
-                }
+              <SwipeSongRow
+                song={item}
+                index={index}
+                canManage={canManage}
+                canRemove={canManage || (userId != null && item.requestedBy === userId)}
+                playingId={preview.playingId}
+                loadingId={preview.loadingId}
+                onTogglePlay={preview.togglePlay}
+                onOpenMenu={() => setMenu(item)}
+                onToggleMust={onToggleMust}
+                onRemove={onRemove}
               />
             )}
           />
@@ -307,31 +235,6 @@ export function PlaylistDetail({
                 });
               }}
             />
-            {canManage && onToggleMust && !menu.doNotPlay ? (
-              <Button
-                label={menu.mustPlay ? t('moment.removeMust') : t('moment.markMust')}
-                variant="secondary"
-                onPress={() => {
-                  const song = menu;
-                  setMenu(null);
-                  onToggleMust(song);
-                }}
-              />
-            ) : null}
-            {canManage || (userId != null && menu.requestedBy === userId) ? (
-              <Pressable
-                onPress={() => {
-                  const song = menu;
-                  setMenu(null);
-                  Alert.alert(t('moment.removeSong'), undefined, [
-                    { text: t('common.cancel'), style: 'cancel' },
-                    { text: t('common.remove'), style: 'destructive', onPress: () => onRemove(song) },
-                  ]);
-                }}
-                style={{ alignItems: 'center', paddingVertical: 12 }}>
-                <Text style={[Type.button, { color: c.danger }]}>{t('moment.removeSong')}</Text>
-              </Pressable>
-            ) : null}
             <Button label={t('common.close')} variant="ghost" onPress={() => setMenu(null)} />
           </View>
         ) : null}
@@ -340,15 +243,22 @@ export function PlaylistDetail({
   );
 }
 
-function DragSongRow({
+function SwipeSongRow({
   song,
   index,
+  canManage,
+  canRemove,
   playingId,
   loadingId,
   onTogglePlay,
+  onOpenMenu,
+  onToggleMust,
+  onRemove,
 }: {
   song: PlaylistSong;
   index: number;
+  canManage: boolean;
+  canRemove: boolean;
   playingId: string | null;
   loadingId: string | null;
   onTogglePlay: (track: {
@@ -357,46 +267,102 @@ function DragSongRow({
     artist?: string | null;
     previewUrl?: string | null;
   }) => void;
+  onOpenMenu: () => void;
+  onToggleMust?: (song: PlaylistSong) => void;
+  onRemove: (song: PlaylistSong) => void;
 }) {
   const c = useC();
   const { t } = useT();
-  const drag = useReorderableDrag();
-  const loading = loadingId === song.id;
+  const swipe = useRef<SwipeableMethods>(null);
+  const showMust = canManage && !!onToggleMust;
+  const showActions = showMust || canRemove;
+
+  const row = (
+    <TrackRow
+      index={index + 1}
+      title={song.title}
+      artist={song.artist}
+      mustPlay={song.mustPlay}
+      // Never strikethrough on playlist detail — doNotPlay was Music to Avoid.
+      doNotPlay={false}
+      note={song.note}
+      onPress={onOpenMenu}
+      leading={
+        <SongArtPlay
+          title={song.title}
+          artworkUrl={song.artworkUrl}
+          playing={playingId === song.id}
+          loading={loadingId === song.id}
+          onPress={() =>
+            onTogglePlay({
+              id: song.id,
+              title: song.title,
+              artist: song.artist,
+              previewUrl: song.previewUrl,
+            })
+          }
+        />
+      }
+    />
+  );
+
+  if (!showActions) return row;
+
+  const close = () => swipe.current?.close();
+
   return (
-    <Pressable
-      onLongPress={drag}
-      delayLongPress={160}
-      style={[styles.dragRow, { backgroundColor: c.surface, borderColor: c.line }]}>
-      <SongArtPlay
-        title={song.title}
-        artworkUrl={song.artworkUrl}
-        playing={playingId === song.id}
-        loading={loading}
-        size={44}
-        onPress={() =>
-          onTogglePlay({
-            id: song.id,
-            title: song.title,
-            artist: song.artist,
-            previewUrl: song.previewUrl,
-          })
-        }
-      />
-      <Text style={[styles.index, { color: c.ink3 }]}>{index + 1}</Text>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.title, { color: c.ink }]} numberOfLines={1}>
-          {song.title}
-        </Text>
-        {song.artist ? (
-          <Text style={[Type.footnote, { color: c.ink2 }]} numberOfLines={1}>
-            {song.artist}
-          </Text>
-        ) : null}
-      </View>
-      <Pressable onLongPress={drag} delayLongPress={120} hitSlop={8} accessibilityLabel={t('row.drag')}>
-        <Icon name="drag" size={18} color={c.ink3} />
-      </Pressable>
-    </Pressable>
+    <ReanimatedSwipeable
+      ref={swipe}
+      friction={2}
+      overshootRight={false}
+      rightThreshold={40}
+      renderRightActions={() => (
+        <View style={styles.swipeActions}>
+          {showMust ? (
+            <Pressable
+              onPress={() => {
+                close();
+                onToggleMust?.(song);
+              }}
+              style={({ pressed }) => [
+                styles.swipeBtn,
+                styles.mustBtn,
+                { opacity: pressed ? 0.9 : 1 },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={song.mustPlay ? t('playlists.swipeRemoveMust') : t('playlists.swipeMust')}>
+              <Icon name="star" size={16} color="#fff" />
+              <Text style={styles.swipeLabel} numberOfLines={2}>
+                {song.mustPlay ? t('playlists.swipeRemoveMust') : t('playlists.swipeMust')}
+              </Text>
+            </Pressable>
+          ) : null}
+          {canRemove ? (
+            <Pressable
+              onPress={() => {
+                close();
+                Alert.alert(t('moment.removeSong'), undefined, [
+                  { text: t('common.cancel'), style: 'cancel' },
+                  { text: t('playlists.swipeDelete'), style: 'destructive', onPress: () => onRemove(song) },
+                ]);
+              }}
+              style={({ pressed }) => [
+                styles.swipeBtn,
+                styles.deleteBtn,
+                { opacity: pressed ? 0.9 : 1 },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={t('playlists.swipeDelete')}>
+              <Icon name="trash" size={16} color="#fff" />
+              <Text style={styles.swipeLabel} numberOfLines={2}>
+                {t('playlists.swipeDelete')}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      )}>
+      {row}
+    </ReanimatedSwipeable>
   );
 }
 
@@ -484,18 +450,6 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
   },
   addLabel: { color: '#fff', fontFamily: Fonts.bold, fontSize: 14 },
-  secondaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 40,
-    paddingHorizontal: 14,
-    borderRadius: Radius.pill,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.75)',
-  },
-  secondaryLabel: { color: '#fff', fontFamily: Fonts.bold, fontSize: 14 },
   empty: {
     borderRadius: Radius.lg,
     padding: 22,
@@ -533,16 +487,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  dragRow: {
-    minHeight: 68,
-    borderRadius: Radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+  swipeActions: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    alignItems: 'stretch',
+    marginLeft: 8,
   },
-  index: { width: 18, fontFamily: Fonts.semibold, fontSize: 13, textAlign: 'center' },
-  title: { fontFamily: Fonts.semibold, fontSize: 15, lineHeight: 20 },
+  swipeBtn: {
+    width: 88,
+    borderRadius: Radius.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+  },
+  mustBtn: { backgroundColor: '#4b328e' },
+  deleteBtn: { backgroundColor: '#fe3a3b', marginLeft: 6 },
+  swipeLabel: {
+    color: '#fff',
+    fontFamily: Fonts.bold,
+    fontSize: 11,
+    lineHeight: 14,
+    textAlign: 'center',
+  },
 });

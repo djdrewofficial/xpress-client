@@ -13,7 +13,6 @@ import {
   loadPlaylists,
   playlistAtLimit,
   removePlaylistSong,
-  reorderPlaylistSongs,
   type EventPlaylist,
   type PlaylistSong,
 } from '@/lib/playlists';
@@ -21,7 +20,7 @@ import { setMustPlay } from '@/lib/planning';
 
 /**
  * Playlist detail — opened from the Music tab.
- * Add via the shared AddMusicSheet; remove / reorder via /api/mobile/planning/songs.
+ * Add via the shared AddMusicSheet; remove / must-play via existing data layer.
  */
 export default function PlaylistScreen() {
   const c = useC();
@@ -35,7 +34,6 @@ export default function PlaylistScreen() {
 
   const [playlist, setPlaylist] = useState<EventPlaylist | null>(null);
   const [loading, setLoading] = useState(true);
-  const [reordering, setReordering] = useState(false);
   const canManage = managesEvent(event, profile?.accountType);
   const userId = session?.user.id ?? null;
 
@@ -85,24 +83,6 @@ export default function PlaylistScreen() {
     }
   };
 
-  const onReorder = async (orderedIds: string[]) => {
-    if (!eventId || !playlist || !canManage) return;
-    const prev = playlist;
-    const byId = new Map(playlist.songs.map((s) => [s.id, s]));
-    const nextSongs = orderedIds
-      .map((id, i) => {
-        const song = byId.get(id);
-        return song ? { ...song, sortOrder: i } : null;
-      })
-      .filter((s): s is PlaylistSong => s != null);
-    setPlaylist({ ...playlist, songs: nextSongs });
-    const result = await reorderPlaylistSongs(eventId, playlist.sectionId, orderedIds);
-    if (!result.ok) {
-      setPlaylist(prev);
-      Alert.alert(t('playlists.reorderFail'), t('common.tryAgain'));
-    }
-  };
-
   const onToggleMust = async (song: PlaylistSong) => {
     if (!canManage || !playlist) return;
     const next = !song.mustPlay;
@@ -137,12 +117,9 @@ export default function PlaylistScreen() {
             songs: [],
           }}
           canManage={false}
-          reordering={false}
-          onToggleReorder={() => {}}
           onBack={() => router.back()}
           onAdd={() => {}}
           onRemove={() => {}}
-          onReorder={() => {}}
         />
       </View>
     );
@@ -162,15 +139,10 @@ export default function PlaylistScreen() {
         playlist={playlist}
         canManage={canManage}
         userId={userId}
-        reordering={reordering}
-        onToggleReorder={() => setReordering((v) => !v)}
         onBack={() => router.back()}
         onAdd={openAdd}
         onRemove={(song) => {
           void onRemove(song);
-        }}
-        onReorder={(ids) => {
-          void onReorder(ids);
         }}
         onToggleMust={(song) => {
           void onToggleMust(song);

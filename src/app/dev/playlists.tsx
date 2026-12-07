@@ -141,8 +141,8 @@ const PLAYLISTS: EventPlaylist[] = [
       },
       {
         id: 'd2',
-        title: 'Sample Throwback',
-        artist: 'Sample Crew',
+        title: 'Macarena',
+        artist: 'Los del Rio',
         note: null,
         externalUrl: null,
         requestedBy: null,
@@ -154,13 +154,13 @@ const PLAYLISTS: EventPlaylist[] = [
       },
       {
         id: 'd3',
-        title: 'Sample Overplayed Song',
-        artist: 'Sample Artist',
+        title: 'Chicken Dance',
+        artist: 'The Emeralds',
         note: null,
         externalUrl: null,
         requestedBy: null,
         mustPlay: false,
-        doNotPlay: true,
+        doNotPlay: false,
         sortOrder: 2,
         likeCount: 0,
         likedByMe: false,
@@ -220,7 +220,12 @@ export default function DevPlaylistsPreview() {
   const scheme = params.scheme === 'dark' ? 'dark' : 'light';
   const view = typeof params.view === 'string' ? params.view : 'home';
 
-  const detailPlaylist = view === 'empty' ? PRELUDE_EMPTY : PRELUDE_WITH_SONGS;
+  const detailPlaylist =
+    view === 'empty'
+      ? PRELUDE_EMPTY
+      : view === 'dance'
+        ? (PLAYLISTS.find((p) => p.sectionId === 'dance') ?? PRELUDE_WITH_SONGS)
+        : PRELUDE_WITH_SONGS;
 
   return (
     <ThemeSchemeOverride scheme={scheme}>
@@ -228,16 +233,13 @@ export default function DevPlaylistsPreview() {
         <View style={{ width: 402, maxWidth: '100%', flex: 1, minHeight: 0, overflow: 'hidden', borderRadius: Radius.md }}>
           {view === 'preview-loading' ? (
             <PreviewLoadingStill />
-          ) : view === 'detail' || view === 'empty' ? (
+          ) : view === 'detail' || view === 'empty' || view === 'dance' ? (
             <PlaylistDetail
               playlist={detailPlaylist}
               canManage
-              reordering={false}
-              onToggleReorder={() => {}}
               onBack={() => {}}
               onAdd={() => {}}
               onRemove={() => {}}
-              onReorder={() => {}}
               onToggleMust={() => {}}
             />
           ) : (
