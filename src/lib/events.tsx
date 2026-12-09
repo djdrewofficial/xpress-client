@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
 
 import { useAuth } from '@/lib/auth';
 import { fetchEventCard } from '@/lib/eventCard';
@@ -13,6 +14,9 @@ import { selectedEventKey } from '@/lib/selectedEvent';
 
 type EventState = {
   loading: boolean;
+  /** The last load could not reach the server and found nothing, so an empty
+      `events` does not mean "no events". */
+  loadError: boolean;
   /** Events the user can switch between inline (couples/guests). Empty for staff — they use the events list. */
   events: EventLite[];
   /** The currently-selected event (name/date/cover for the header + screens). */
@@ -31,6 +35,7 @@ type EventState = {
 
 const EventContext = createContext<EventState>({
   loading: true,
+  loadError: false,
   events: [],
   event: null,
   eventId: null,
@@ -51,6 +56,7 @@ export function EventProvider({ children }: PropsWithChildren) {
   const [selected, setSelected] = useState<EventLite | null>(null); // resolves the header title for staff picks
   const [demoMode, setDemoMode] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const preferId = useRef<string | null>(null);
   const loadGen = useRef(0);
   const demoGen = useRef(0);
@@ -98,6 +104,7 @@ export function EventProvider({ children }: PropsWithChildren) {
   const load = useCallback(async () => {
     const gen = ++loadGen.current;
     if (!profile || !uid) {
+      setLoadError(false);
       setEvents([]);
       setEventId(null);
       setSelected(null);
@@ -113,6 +120,7 @@ export function EventProvider({ children }: PropsWithChildren) {
     // always start there on a fresh launch. The selection lives only for the
     // session (set via selectEvent when they open a card).
     if (profile.accountType === 'staff') {
+      setLoadError(false);
       setEvents([]);
       setSelected(null);
       setEventId(null);
@@ -121,8 +129,19 @@ export function EventProvider({ children }: PropsWithChildren) {
       return;
     }
 
-    const list = await getMyEvents({ clientId: profile.clientId, eventGuestId: profile.eventGuestId });
+    const result = await getMyEvents({ clientId: profile.clientId, eventGuestId: profile.eventGuestId }).catch(() => ({
+      events: [] as EventLite[],
+      failed: true,
+    }));
     if (gen !== loadGen.current) return;
+    if (result.failed) {
+      // Keep whatever list and selection a previous load produced.
+      setLoadError(true);
+      setLoading(false);
+      return;
+    }
+    setLoadError(false);
+    const list = result.events;
     setEvents(list);
     const preferred = preferId.current ? list.find((e) => e.id === preferId.current) : undefined;
     if (preferred) preferId.current = null;
@@ -139,6 +158,14 @@ export function EventProvider({ children }: PropsWithChildren) {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (!loadError) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void load();
+    });
+    return () => sub.remove();
+  }, [loadError, load]);
+
   const event = useMemo(
     () => events.find((e) => e.id === eventId) ?? (selected && selected.id === eventId ? selected : null),
     [events, eventId, selected],
@@ -150,7 +177,7 @@ export function EventProvider({ children }: PropsWithChildren) {
 
   return (
     <EventContext.Provider
-      value={{ loading, events, event, eventId, demoMode, selectEvent, focusEvent, refreshDemoFlag, reload: load }}>
+      value={{ loading, loadError, events, event, eventId, demoMode, selectEvent, focusEvent, refreshDemoFlag, reload: load }}>
       {children}
     </EventContext.Provider>
   );

@@ -1,5 +1,6 @@
 import { apiBase, authorizedFetch } from '@/lib/api';
 import { fetchEventCard } from '@/lib/eventCard';
+import { countFailures, eventListFailed, type QueryOutcome } from '@/lib/eventLoad';
 import { restrictGuestOverview } from '@/lib/guestSections';
 import { rememberMembership, roleForEvent } from '@/lib/membership';
 import { supabase } from '@/lib/supabase';
@@ -161,8 +162,13 @@ function toSongRow(s: {
 }
 
 /** Events this login can open. Host events come from the client link. Guest events
-    come from event_app_members plus the safe event card, because guests cannot read `events`. */
-export async function getMyEvents(account: { clientId: string | null; eventGuestId: string | null }): Promise<EventLite[]> {
+    come from event_app_members plus the safe event card, because guests cannot read `events`.
+    `failed` is true when nothing was found and at least one lookup errored. */
+export async function getMyEvents(account: {
+  clientId: string | null;
+  eventGuestId: string | null;
+}): Promise<{ events: EventLite[]; failed: boolean }> {
+  const outcomes: QueryOutcome[] = [];
   const out: EventLite[] = [];
   const seen = new Set<string>();
   const add = (event: EventLite, role: 'host' | 'guest') => {
@@ -177,10 +183,13 @@ export async function getMyEvents(account: { clientId: string | null; eventGuest
   };
 
   if (account.clientId) {
-    const [{ data: primary }, { data: linked }] = await Promise.all([
+    const [primaryResult, linkedResult] = await Promise.all([
       supabase.from('events').select('id, name, event_date, cover_photo_url, venue_id, package_id, demo_mode').eq('client_id', account.clientId).is('archived_at', null),
       supabase.from('event_clients').select('event:events(id, name, event_date, cover_photo_url, venue_id, package_id, demo_mode, archived_at)').eq('client_id', account.clientId),
     ]);
+    outcomes.push(primaryResult, linkedResult);
+    const primary = primaryResult.data;
+    const linked = linkedResult.data;
     for (const event of primary ?? []) {
       const row = event as EventLite & { demo_mode?: boolean | null };
       add({ ...row, demoMode: row.demoMode ?? row.demo_mode === true, contractClient: true }, 'host');
@@ -193,20 +202,24 @@ export async function getMyEvents(account: { clientId: string | null; eventGuest
     }
   }
   if (account.eventGuestId) {
-    const { data: guestRow } = await supabase
+    const guestResult = await supabase
       .from('event_guests')
       .select('event_id')
       .eq('id', account.eventGuestId)
       .maybeSingle();
+    outcomes.push(guestResult);
+    const guestRow = guestResult.data;
     const guestEventId = typeof guestRow?.event_id === 'string' ? guestRow.event_id : null;
     // event_guest_card exposes demo_mode for guests (migration 00240).
-    const { data: card } = guestEventId
+    const cardResult = guestEventId
       ? await supabase
           .from('event_guest_card')
           .select('id, name, event_date, cover_photo_url, demo_mode, venue_name')
           .eq('id', guestEventId)
           .maybeSingle()
-      : { data: null };
+      : { data: null, error: null };
+    outcomes.push(cardResult);
+    const card = cardResult.data;
     if (card && typeof (card as { id?: string }).id === 'string') {
       const row = card as {
         id: string;
@@ -228,11 +241,15 @@ export async function getMyEvents(account: { clientId: string | null; eventGuest
         'guest',
       );
     } else {
-      const { data: guest } = await supabase
+      const fallbackResult = await supabase
         .from('event_guests')
         .select('event:events(id, name, event_date, cover_photo_url, venue_id, package_id, demo_mode)')
         .eq('id', account.eventGuestId)
         .maybeSingle();
+      // Guests are not allowed to embed `events`; a denial here is expected and
+      // is not a load failure when the guest row itself answered.
+      if (guestResult.error) outcomes.push(fallbackResult);
+      const guest = fallbackResult.data;
       const event = (guest as unknown as { event: (EventLite & { demo_mode?: boolean | null }) | null } | null)?.event;
       if (event) add({ ...event, demoMode: event.demoMode ?? event.demo_mode === true }, 'guest');
     }
@@ -241,10 +258,12 @@ export async function getMyEvents(account: { clientId: string | null; eventGuest
   const { data: session } = await supabase.auth.getSession();
   const uid = session.session?.user.id;
   if (uid) {
-    const { data: members, error } = await supabase
+    const membersResult = await supabase
       .from('event_app_members')
       .select('event_id, role')
       .eq('auth_user_id', uid);
+    outcomes.push(membersResult);
+    const { data: members, error } = membersResult;
     if (!error) {
       for (const member of members ?? []) {
         const role = member.role === 'guest' ? 'guest' : 'host';
@@ -276,7 +295,10 @@ export async function getMyEvents(account: { clientId: string | null; eventGuest
     }
   }
 
-  return out.sort((a, b) => (a.event_date ?? '').localeCompare(b.event_date ?? ''));
+  return {
+    events: out.sort((a, b) => (a.event_date ?? '').localeCompare(b.event_date ?? '')),
+    failed: eventListFailed(out.length, countFailures(outcomes)),
+  };
 }
 
 export type StaffEvent = {
