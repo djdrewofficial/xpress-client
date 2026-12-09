@@ -7,6 +7,7 @@ import {
   hrefForTab,
   parseAppNotificationUrl,
   resolveNotificationTap,
+  screenHref,
   targetFromMessage,
   targetFromPopup,
   targetFromPushData,
@@ -41,6 +42,32 @@ test('parseAppNotificationUrl reads message, screen, and tab deep links', () => 
   });
   assert.equal(parseAppNotificationUrl('https://example.com/nope'), null);
   assert.equal(parseAppNotificationUrl(''), null);
+});
+
+test('parseAppNotificationUrl keeps a single eventId query and encodes the id', () => {
+  assert.deepEqual(parseAppNotificationUrl('xpressclient://screen/scr-9?eventId=evt-1'), {
+    kind: 'screen',
+    screenId: 'scr-9',
+    eventId: 'evt-1',
+    href: '/notification-screen/scr-9?eventId=evt-1',
+  });
+  assert.deepEqual(parseAppNotificationUrl('xpressclient://message/m1?eventId=evt-2'), {
+    kind: 'message',
+    messageId: 'm1',
+    eventId: 'evt-2',
+  });
+  assert.equal(screenHref('scr-9', 'evt-1'), '/notification-screen/scr-9?eventId=evt-1');
+  assert.equal(screenHref('scr-9', null), '/notification-screen/scr-9');
+  assert.equal(screenHref('a/b', 'x y'), '/notification-screen/a%2Fb?eventId=x%20y');
+  // Query must not stick to the id when sliced as a path.
+  const messy = parseAppNotificationUrl('xpressclient://screen/scr-9?eventId=evt-1&extra=1');
+  assert.equal(messy?.kind, 'screen');
+  if (messy?.kind === 'screen') {
+    assert.equal(messy.screenId, 'scr-9');
+    assert.equal(messy.eventId, 'evt-1');
+    assert.equal(messy.href.includes('?eventId='), true);
+    assert.equal(messy.href.includes('?eventId=evt-1?eventId='), false);
+  }
 });
 
 test('resolveNotificationTap prefers deep_link tab/screen over message id', () => {
@@ -91,7 +118,7 @@ test('targetFromMessage and targetFromPopup follow contract fields', () => {
   );
 });
 
-test('targetFromPushData reads Expo data payload', () => {
+test('targetFromPushData reads Expo data payload including eventId', () => {
   assert.deepEqual(
     targetFromPushData({ deepLink: 'xpressclient://tab/music', messageId: 'm9' }),
     { kind: 'tab', tab: 'music', href: '/music' },
@@ -100,6 +127,25 @@ test('targetFromPushData reads Expo data payload', () => {
     kind: 'message',
     messageId: 'only-id',
   });
+  assert.deepEqual(targetFromPushData({ messageId: 'm1', eventId: 'evt-9' }), {
+    kind: 'message',
+    messageId: 'm1',
+    eventId: 'evt-9',
+  });
+  assert.deepEqual(
+    targetFromPushData({
+      deepLink: 'xpressclient://screen/scr-1',
+      screenId: 'scr-1',
+      eventId: 'evt-3',
+      messageId: 'm2',
+    }),
+    {
+      kind: 'screen',
+      screenId: 'scr-1',
+      eventId: 'evt-3',
+      href: '/notification-screen/scr-1?eventId=evt-3',
+    },
+  );
   assert.deepEqual(targetFromPushData(null), { kind: 'none' });
 });
 

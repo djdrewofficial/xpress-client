@@ -7,7 +7,6 @@ import {
   PUSH_ASKED_KEY,
   readStoredPushToken,
   storePushToken,
-  teardownPushRegistration,
 } from '@/lib/pushTokenStore';
 
 export { readStoredPushToken, teardownPushRegistration } from '@/lib/pushTokenStore';
