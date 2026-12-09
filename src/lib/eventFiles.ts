@@ -1,5 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
+
 import { apiBase, authorizedFetch } from '@/lib/api';
 import { needsMediaLibraryPermissionRequest } from '@/lib/mediaLibraryAccess';
 
@@ -30,7 +32,7 @@ export async function pickAndUploadPlannerTimeline(eventId: string, source: Plan
   let file: { uri: string; name: string; type: string } | null = null;
 
   if (source === 'gallery') {
-    if (needsMediaLibraryPermissionRequest()) {
+    if (needsMediaLibraryPermissionRequest(Platform.OS)) {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) throw new Error('Photo access is needed to pick from your library. You can enable it in Settings.');
     }
