@@ -550,6 +550,12 @@ export const appEn = {
   'staff.dateTbd': 'DATE TBD',
   'staff.eyebrow': 'Staff · {{company}}',
 
+  'staffMfa.title': 'Two-factor sign-in required',
+  'staffMfa.body':
+    'Xpress staff must finish two-factor authentication in XOS (passkey, authenticator app, or email code) before this app can load staff event tools. Complete it in the browser, then come back and try again. You stay signed in here.',
+  'staffMfa.openXos': 'Open XOS security',
+  'staffMfa.retry': 'Try again',
+
   'vendor.whyTitle': 'Why we ask for this',
   'vendor.whyBody': "Add everyone working your day — photographer, planner, venue, florist, and more. Having each vendor's contact info lets our team reach out and coordinate timing directly with them, so your day flows seamlessly — especially when you don't have a separate planner pulling everyone together.",
   'vendor.empty': 'No vendors added yet.',
@@ -1151,6 +1157,12 @@ export const appEs: Record<keyof typeof appEn, string> = {
   'staff.tbd': 'Por definir',
   'staff.dateTbd': 'FECHA POR DEFINIR',
   'staff.eyebrow': 'Equipo · {{company}}',
+
+  'staffMfa.title': 'Se requiere verificación en dos pasos',
+  'staffMfa.body':
+    'El equipo de Xpress debe completar la autenticación en dos pasos en XOS (llave de acceso, app de autenticación o código por correo) antes de que esta app pueda cargar las herramientas de eventos del personal. Complétenla en el navegador, vuelvan aquí e inténtenlo de nuevo. Siguen con la sesión iniciada aquí.',
+  'staffMfa.openXos': 'Abrir seguridad de XOS',
+  'staffMfa.retry': 'Intentar de nuevo',
 
   'vendor.whyTitle': 'Por qué lo pedimos',
   'vendor.whyBody': 'Agreguen a todos los que trabajan su día: fotógrafo, planificador, salón, florista y más. Con el contacto de cada proveedor, nuestro equipo puede coordinar los tiempos directamente con ellos para que su día fluya — sobre todo si no tienen un planificador aparte que reúna a todos.',
