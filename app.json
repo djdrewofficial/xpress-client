@@ -50,7 +50,11 @@
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.CAMERA",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
       "intentFilters": [
         {
@@ -61,12 +65,17 @@
             {
               "scheme": "https",
               "host": "xos.xpressdjs.com",
-              "pathPrefix": "/auth"
+              "path": "/auth/reset"
             },
             {
               "scheme": "https",
               "host": "xos.xpressdjs.com",
-              "pathPrefix": "/j"
+              "path": "/auth/confirm"
+            },
+            {
+              "scheme": "https",
+              "host": "xos.xpressdjs.com",
+              "pathPrefix": "/j/"
             }
           ]
         }
@@ -117,6 +126,7 @@
       ],
       "expo-font",
       "expo-asset",
+      "expo-secure-store",
       "@react-native-community/datetimepicker",
       "expo-apple-authentication",
       [

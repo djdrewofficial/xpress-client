@@ -10,9 +10,13 @@ import {
   isRecoverySessionFailure,
   passwordChangeAllowed,
   recoveryRedirectUrl,
+  AUTH_EMAIL_WINDOW_MS,
+  otpTypeAllowed,
   recoveryTemplateHref,
+  requestedRecently,
   startAuthAdopt,
   type AuthExchange,
+  type LinkConfirmation,
 } from './recoveryLink.ts';
 
 const HTTPS_RESET = 'https://xos.xpressdjs.com/auth/reset';
@@ -41,9 +45,10 @@ function client(partial: Partial<AuthExchange> = {}): AuthExchange & {
       return { data: { session: null } };
     },
     ...partial,
-    calls,
   };
 }
+
+const RECENT = { requestedAt: Date.now() };
 
 test('recovery redirect is the allow-listed double-slash URL', () => {
   assert.equal(recoveryRedirectUrl(), 'xpressclient://auth/reset');
@@ -133,8 +138,8 @@ test('a native set-password token hash can still open recovery', async () => {
   if (link.kind !== 'credentials') return;
   assert.equal(link.path, 'set-password');
   const fake = client();
-  assert.equal(await applyAuthLink(link, fake), 'recovery');
-  assert.deepEqual(fake.calls, ['verify']);
+  assert.equal(await applyAuthLink(link, fake, RECENT), 'recovery');
+  assert.deepEqual(fake.calls, ['getSession', 'verify']);
 });
 
 test('a triple-slash token hash is still a reset link if it arrives', () => {
@@ -209,13 +214,13 @@ test('a failed confirmation code stays ignored', async () => {
 test('token hash recovery verifies and a rejected hash stays expired', async () => {
   const link = classifyAuthUrl(`${HTTPS_RESET}?token_hash=hash-fixture&type=recovery`);
   const ok = client();
-  assert.equal(await applyAuthLink(link, ok), 'recovery');
-  assert.deepEqual(ok.calls, ['verify']);
+  assert.equal(await applyAuthLink(link, ok, RECENT), 'recovery');
+  assert.deepEqual(ok.calls, ['getSession', 'verify']);
 
   const rejected = client({
     verifyOtp: async () => ({ data: { session: null }, error: { code: 'otp_expired', message: 'expired' } }),
   });
-  assert.equal(await applyAuthLink(link, rejected), 'expired');
+  assert.equal(await applyAuthLink(link, rejected, RECENT), 'expired');
 });
 
 test('a reset token hash without a type is still recovery', async () => {
@@ -223,7 +228,7 @@ test('a reset token hash without a type is still recovery', async () => {
   assert.equal(link.kind, 'credentials');
   if (link.kind === 'credentials') assert.equal(link.type, 'recovery');
   const fake = client();
-  assert.equal(await applyAuthLink(link, fake), 'recovery');
+  assert.equal(await applyAuthLink(link, fake, RECENT), 'recovery');
 });
 
 test('an expired query does not call the auth client', async () => {
@@ -297,4 +302,104 @@ test('adopt tracking covers the gap before a cold-start exchange finishes', () =
   assert.equal(authAdoptInflight(), true);
   finishAuthAdopt();
   assert.equal(authAdoptInflight(), false);
+});
+
+test('only the token-hash types the app sends are accepted, per route', () => {
+  const none = [
+    'xpressclient://auth/confirm?token_hash=hash-fixture&type=magiclink',
+    'https://xos.xpressdjs.com/auth/confirm?token_hash=hash-fixture&type=magiclink',
+    'xpressclient://auth/confirm?token_hash=hash-fixture&type=email_change',
+    'xpressclient://auth/reset?token_hash=hash-fixture&type=magiclink',
+    'xpressclient://auth/reset?token_hash=hash-fixture&type=signup',
+    'xpressclient://auth/confirm?token_hash=hash-fixture&type=recovery',
+    'xpressclient://auth/set-password?token_hash=hash-fixture&type=signup',
+    'xpressclient://?token_hash=hash-fixture&type=recovery',
+    'xpressclient://anything?token_hash=hash-fixture&type=signup',
+    'xpressclient://auth/confirm?token_hash=hash-fixture',
+  ];
+  for (const url of none) assert.equal(classifyAuthUrl(url).kind, 'none', url);
+
+  const accepted: [string, string][] = [
+    ['xpressclient://auth/confirm?token_hash=hash-fixture&type=signup', 'signup'],
+    ['https://xos.xpressdjs.com/auth/confirm?token_hash=hash-fixture&type=email', 'email'],
+    ['xpressclient://auth/set-password?token_hash=hash-fixture&type=invite', 'invite'],
+    ['xpressclient://auth/reset?token_hash=hash-fixture&type=recovery', 'recovery'],
+  ];
+  for (const [url, type] of accepted) {
+    const link = classifyAuthUrl(url);
+    assert.equal(link.kind, 'credentials', url);
+    if (link.kind === 'credentials') assert.equal(link.type, type, url);
+  }
+  assert.equal(otpTypeAllowed(null, 'recovery'), false);
+  assert.equal(otpTypeAllowed('confirm', 'magiclink'), false);
+});
+
+test('a token hash on a signed-in phone asks before switching accounts', async () => {
+  const link = classifyAuthUrl('xpressclient://auth/confirm?token_hash=hash-fixture&type=signup');
+  const asked: LinkConfirmation[] = [];
+  const signedIn = client({
+    getSession: async () => ({ data: { session: { user: { id: 'current-user' } } } }),
+  });
+  const declined = await applyAuthLink(link, signedIn, {
+    ...RECENT,
+    confirm: async (info) => {
+      asked.push(info);
+      return false;
+    },
+  });
+  assert.equal(declined, 'ignored');
+  assert.deepEqual(asked, [{ replacesSession: true, unrequested: false, type: 'signup' }]);
+  assert.deepEqual(signedIn.calls, []);
+
+  const accepted = await applyAuthLink(link, signedIn, { ...RECENT, confirm: async () => true });
+  assert.equal(accepted, 'session');
+  assert.deepEqual(signedIn.calls, ['verify']);
+});
+
+test('a token hash this phone did not request asks first, and is declined without a prompt', async () => {
+  const link = classifyAuthUrl(`${HTTPS_RESET}?token_hash=hash-fixture&type=recovery`);
+  const silent = client();
+  assert.equal(await applyAuthLink(link, silent), 'ignored');
+  assert.deepEqual(silent.calls, ['getSession']);
+
+  const asked: LinkConfirmation[] = [];
+  const fake = client();
+  const stale = { requestedAt: Date.now() - AUTH_EMAIL_WINDOW_MS - 1000 };
+  const result = await applyAuthLink(link, fake, {
+    ...stale,
+    confirm: async (info) => {
+      asked.push(info);
+      return true;
+    },
+  });
+  assert.equal(result, 'recovery');
+  assert.deepEqual(asked, [{ replacesSession: false, unrequested: true, type: 'recovery' }]);
+  assert.deepEqual(fake.calls, ['getSession', 'verify']);
+});
+
+test('a PKCE code needs no prompt: it only exchanges on the phone that started it', async () => {
+  const link = classifyAuthUrl('xpressclient://auth/confirm?code=code-fixture');
+  const signedIn = client({
+    getSession: async () => ({ data: { session: { user: { id: 'current-user' } } } }),
+    exchangeCodeForSession: async () => ({ data: { session: session(), redirectType: null }, error: null }),
+  });
+  let asked = false;
+  const result = await applyAuthLink(link, signedIn, {
+    confirm: async () => {
+      asked = true;
+      return false;
+    },
+  });
+  assert.equal(result, 'session');
+  assert.equal(asked, false);
+});
+
+test('a recent request is within 24 hours and not in the future', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(requestedRecently(now - 60_000, now), true);
+  assert.equal(requestedRecently(now - AUTH_EMAIL_WINDOW_MS, now), true);
+  assert.equal(requestedRecently(now - AUTH_EMAIL_WINDOW_MS - 1, now), false);
+  assert.equal(requestedRecently(now + 10 * 60_000, now), false);
+  assert.equal(requestedRecently(null, now), false);
+  assert.equal(requestedRecently(Number.NaN, now), false);
 });

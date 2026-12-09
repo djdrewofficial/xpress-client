@@ -10,7 +10,7 @@ import {
 import { useAuth } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { syncPushRegistration } from '@/lib/pushRegistration';
-import { teardownPushRegistration } from '@/lib/pushTokenStore';
+import { deactivateAllPushForUser } from '@/lib/pushTokenStore';
 import { Fonts, Radius, Shadow, Type } from '@/lib/theme';
 
 const DEFAULT: AppNotificationPrefs = { pushEnabled: true, popupEnabled: true };
@@ -52,7 +52,7 @@ export function NotificationPrefsSetting({ reloadSignal = 0 }: { reloadSignal?: 
       return;
     }
     if (!next.pushEnabled && previous.pushEnabled) {
-      await teardownPushRegistration(uid);
+      await deactivateAllPushForUser(uid);
     } else if (next.pushEnabled && !previous.pushEnabled) {
       await syncPushRegistration(uid);
     }

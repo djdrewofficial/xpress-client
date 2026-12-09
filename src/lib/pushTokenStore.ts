@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { unregisterAllPushTokensForUser, unregisterPushToken } from '@/lib/appNotifications';
+import { deletePushToken, unregisterAllPushTokensForUser } from '@/lib/appNotifications';
 
 const TOKEN_KEY = 'xpress.appPushToken';
 export const PUSH_ASKED_KEY = 'xpress.pushPermissionAsked';
@@ -22,10 +22,18 @@ export async function storePushToken(token: string | null): Promise<void> {
   }
 }
 
-/** Call from sign-out / account deletion before clearing the session. */
-export async function teardownPushRegistration(authUserId: string | null): Promise<void> {
+/**
+ * Sign-out / account deletion: drop only THIS device's token row so other
+ * phones keep receiving push. Prefs-off uses deactivateAllPushForUser instead.
+ */
+export async function teardownPushRegistration(_authUserId: string | null): Promise<void> {
   const token = await readStoredPushToken();
-  if (token) await unregisterPushToken(token);
+  if (token) await deletePushToken(token);
+  await storePushToken(null);
+}
+
+/** Notification prefs off: stop push on every device for this login. */
+export async function deactivateAllPushForUser(authUserId: string | null): Promise<void> {
   await unregisterAllPushTokensForUser(authUserId);
   await storePushToken(null);
 }

@@ -6,7 +6,6 @@ import {
   songRemoveBody,
   songReorderBody,
   type EventPlaylist,
-  type PlaylistSong,
 } from '@/lib/playlistsModel';
 
 export type {

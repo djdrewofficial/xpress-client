@@ -21,7 +21,7 @@ type Step = 'loading' | 'welcome' | 'music' | 'song' | 'app';
 export function OnboardingGate({ children }: PropsWithChildren) {
   const c = useC();
   const { profile, session } = useAuth();
-  const { event, events, loading: eventLoading, focusEvent, reload } = useEvent();
+  const { event, events, loading: eventLoading, loadError, focusEvent, reload } = useEvent();
   const linkError = useJoinLinkError();
   const [step, setStep] = useState<Step>('loading');
   const decided = useRef(false);
@@ -82,10 +82,15 @@ export function OnboardingGate({ children }: PropsWithChildren) {
 
   if (step === 'welcome') return <WelcomeScreen onContinue={afterWelcome} />;
 
-  if (profile.accountType !== 'staff' && !eventLoading && events.length === 0) {
+  // `step` is decided only after the first load, so an empty list here is a
+  // real answer or a failed load. Join stays up through reloads (retry, after
+  // joining) so the tabs never flash without an event.
+  if (profile.accountType !== 'staff' && events.length === 0) {
     return (
       <JoinEventScreen
         initialError={linkError}
+        loadFailed={loadError}
+        onRetry={reload}
         onJoined={async (eventId) => {
           focusEvent(eventId);
           await reload();

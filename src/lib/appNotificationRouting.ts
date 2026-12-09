@@ -8,11 +8,19 @@ import {
 
 export type AppNotificationTarget =
   | { kind: 'tab'; tab: AppNotifTab; href: string }
-  | { kind: 'screen'; screenId: string; href: string }
-  | { kind: 'message'; messageId: string }
+  | { kind: 'screen'; screenId: string; href: string; eventId?: string }
+  | { kind: 'message'; messageId: string; eventId?: string }
   | { kind: 'none' };
 
 const SCHEME = 'xpressclient';
+
+/** One `?eventId=` only, and only when a context id is present. */
+export function screenHref(screenId: string, eventId?: string | null): string {
+  const id = encodeURIComponent(screenId);
+  const base = `/notification-screen/${id}`;
+  const ctx = (eventId ?? '').trim();
+  return ctx ? `${base}?eventId=${encodeURIComponent(ctx)}` : base;
+}
 
 /** Map a contract tab name to an in-app href. Unbuilt tabs land on My Event. */
 export function hrefForTab(tab: string): string {
@@ -40,6 +48,7 @@ export function isAppNotifTab(value: string): value is AppNotifTab {
 
 /**
  * Parse `xpressclient://message|screen|tab/...` (and https host paths if ever used).
+ * Query string is separated from the id; optional `eventId` is kept on message/screen.
  * Returns null when the URL is not a notification deep link.
  */
 export function parseAppNotificationUrl(url: string): AppNotificationTarget | null {
@@ -47,15 +56,25 @@ export function parseAppNotificationUrl(url: string): AppNotificationTarget | nu
   if (!raw) return null;
 
   let path = '';
+  let eventId: string | undefined;
   try {
     if (raw.startsWith(`${SCHEME}://`)) {
-      path = raw.slice(`${SCHEME}://`.length);
+      // Custom scheme: host is the kind (`screen`), pathname is `/id`.
+      const u = new URL(raw);
+      path = [u.hostname, ...u.pathname.split('/')].filter(Boolean).join('/');
+      const ctx = u.searchParams.get('eventId')?.trim();
+      if (ctx) eventId = ctx;
     } else if (/^https?:\/\//i.test(raw)) {
       const u = new URL(raw);
       if (!u.hostname.includes('xpressdjs.com') && u.hostname !== 'xpressclient') return null;
       path = u.pathname.replace(/^\//, '');
+      const ctx = u.searchParams.get('eventId')?.trim();
+      if (ctx) eventId = ctx;
     } else if (raw.startsWith('/')) {
-      path = raw.replace(/^\//, '');
+      const u = new URL(raw, 'https://xpressclient');
+      path = u.pathname.replace(/^\//, '');
+      const ctx = u.searchParams.get('eventId')?.trim();
+      if (ctx) eventId = ctx;
     } else {
       return null;
     }
@@ -65,12 +84,16 @@ export function parseAppNotificationUrl(url: string): AppNotificationTarget | nu
 
   const parts = path.split('/').filter(Boolean);
   if (parts.length < 2) return null;
-  const [kind, id] = parts;
+  const [kind, rawId] = parts;
+  // Strip a leftover query if the URL parser was skipped somehow.
+  const id = decodeURIComponent((rawId ?? '').split('?')[0] ?? '');
   if (!id) return null;
 
-  if (kind === 'message') return { kind: 'message', messageId: id };
+  if (kind === 'message') {
+    return eventId ? { kind: 'message', messageId: id, eventId } : { kind: 'message', messageId: id };
+  }
   if (kind === 'screen') {
-    return { kind: 'screen', screenId: id, href: `/notification-screen/${id}` };
+    return { kind: 'screen', screenId: id, href: screenHref(id, eventId), ...(eventId ? { eventId } : {}) };
   }
   if (kind === 'tab') {
     const tab = isAppNotifTab(id) ? id : 'home';
@@ -94,7 +117,7 @@ export function resolveNotificationTap(input: {
     return {
       kind: 'screen',
       screenId: input.screenId,
-      href: `/notification-screen/${input.screenId}`,
+      href: screenHref(input.screenId),
     };
   }
   if (input.tapAction === 'tab' && input.tapTab) {
@@ -125,12 +148,28 @@ export function targetFromPopup(popup: AppNotificationPopup): AppNotificationTar
   });
 }
 
-/** Expo push `data` payload helpers. */
+/** Expo push `data` payload helpers. Carries `eventId` when XOS included it. */
 export function targetFromPushData(data: Record<string, unknown> | null | undefined): AppNotificationTarget {
   if (!data) return { kind: 'none' };
   const deepLink = typeof data.deepLink === 'string' ? data.deepLink : null;
   const messageId = typeof data.messageId === 'string' ? data.messageId : null;
-  return resolveNotificationTap({ deepLink, messageId });
+  const eventId = typeof data.eventId === 'string' && data.eventId.trim() ? data.eventId.trim() : undefined;
+  const screenId = typeof data.screenId === 'string' && data.screenId.trim() ? data.screenId.trim() : undefined;
+  const target = resolveNotificationTap({
+    deepLink,
+    messageId,
+    screenId,
+    tapAction: screenId ? 'screen' : null,
+  });
+  if (target.kind === 'message' && eventId) return { ...target, eventId };
+  if (target.kind === 'screen') {
+    return {
+      ...target,
+      ...(eventId ? { eventId } : {}),
+      href: screenHref(target.screenId, eventId ?? target.eventId),
+    };
+  }
+  return target;
 }
 
 /** Build the sandboxed HTML document for staff-authored body + embed. */
@@ -170,25 +209,39 @@ export function buildScreenDocument(opts: {
 </html>`;
 }
 
-/** Whether a navigation URL is allowed inside the sandboxed WebView. */
+/** Neutral WebView base so relative embed URLs do not inherit the XOS origin. */
+export const EMBED_BASE_URL = 'https://embed.xpressdjs.com';
+
+/**
+ * Origins that stay inside the screen WebView. The document is loaded with
+ * `baseUrl`, and that initial load goes through the navigation filter too; XOS
+ * only lists its own origin, so the base must be added here or the screen opens
+ * in Safari instead of rendering.
+ */
+export function webViewOrigins(allowedOrigins: string[], baseUrl = EMBED_BASE_URL): string[] {
+  return [new URL(baseUrl).origin, ...allowedOrigins.filter(Boolean)];
+}
+
+/** Whether a navigation URL is allowed inside the sandboxed WebView.
+    Top-frame data:/blob:/javascript:/file: are blocked; only allow-listed
+    https origins stay in the WebView; other http(s) open externally. */
 export function allowWebViewNavigation(
   url: string,
   allowedOrigins: string[],
 ): 'allow' | 'external' | 'block' {
   const trimmed = (url ?? '').trim();
   if (!trimmed || trimmed === 'about:blank') return 'allow';
-  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return 'allow';
-  if (/^file:/i.test(trimmed) || /^javascript:/i.test(trimmed)) return 'block';
+  if (/^(data:|blob:|file:|javascript:)/i.test(trimmed)) return 'block';
 
-  let origin: string;
+  let parsed: URL;
   try {
-    origin = new URL(trimmed).origin;
+    parsed = new URL(trimmed);
   } catch {
     return 'block';
   }
 
-  if (allowedOrigins.some((o) => o === origin)) return 'allow';
-  if (/^https:/i.test(trimmed)) return 'external';
-  if (/^http:/i.test(trimmed)) return 'external';
-  return 'block';
+  const protocol = parsed.protocol.toLowerCase();
+  if (protocol !== 'https:' && protocol !== 'http:') return 'block';
+  if (allowedOrigins.some((o) => o === parsed.origin)) return 'allow';
+  return 'external';
 }

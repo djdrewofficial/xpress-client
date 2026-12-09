@@ -5,8 +5,6 @@ import {
   type AppNotificationMessage,
   type AppNotificationPopup,
   type AppNotificationScreen,
-  type AppNotifTapAction,
-  type AppScreenButton,
 } from '@/lib/appNotificationsParse';
 import { supabase } from '@/lib/supabase';
 
@@ -61,8 +59,8 @@ export async function registerPushToken(input: {
 }
 
 /**
- * Deactivate this device's token so XOS stops pushing here.
- * Uses RLS on `app_device_tokens` (no dedicated unregister HTTP route).
+ * Deactivate this device's token so XOS stops pushing here (prefs off, token
+ * rotated). Uses RLS on `app_device_tokens` (no dedicated unregister HTTP route).
  */
 export async function unregisterPushToken(expoPushToken: string | null): Promise<void> {
   const token = (expoPushToken ?? '').trim();
@@ -73,7 +71,18 @@ export async function unregisterPushToken(expoPushToken: string | null): Promise
     .eq('expo_push_token', token);
 }
 
-/** Deactivate every active token for the signed-in user (sign-out / delete account). */
+/**
+ * Remove this device's row on sign-out so the Expo token is free for the next
+ * login. Falls back to deactivate when DELETE is denied (older XOS).
+ */
+export async function deletePushToken(expoPushToken: string | null): Promise<void> {
+  const token = (expoPushToken ?? '').trim();
+  if (!token) return;
+  const { error } = await supabase.from('app_device_tokens').delete().eq('expo_push_token', token);
+  if (error) await unregisterPushToken(token);
+}
+
+/** Deactivate every active token for the signed-in user (notification prefs off). */
 export async function unregisterAllPushTokensForUser(authUserId: string | null): Promise<void> {
   const uid = (authUserId ?? '').trim();
   if (!uid) return;

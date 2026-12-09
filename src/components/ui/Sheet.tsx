@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { frameFor } from '@/lib/frame';
+import { useT } from '@/lib/i18n';
 import { Radius, Type } from '@/lib/theme';
 import { useC } from './useC';
 
@@ -23,13 +24,14 @@ export function Sheet({
   children: ReactNode;
 }) {
   const c = useC();
+  const { t } = useT();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const frame = frameFor(width);
   const wide = frame.sheetWidth != null;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={[styles.scrim, wide && styles.scrimWide]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
+      <Pressable style={[styles.scrim, wide && styles.scrimWide]} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('common.close')}>
         <Pressable
           style={[
             styles.sheet,

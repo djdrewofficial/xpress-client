@@ -181,7 +181,7 @@ export default function TimelineScreen() {
       Alert.alert(t('moment.timeFail'), t('common.tryAgain'));
       load();
     }
-  }, [eventId, load]);
+  }, [eventId, load, t]);
 
   const runUpload = useCallback(async (src: PlannerSource) => {
     if (!eventId) return;
@@ -198,7 +198,7 @@ export default function TimelineScreen() {
     } finally {
       setPtBusy(false);
     }
-  }, [eventId, load]);
+  }, [eventId, load, t]);
 
   const uploadPlanner = useCallback(() => {
     Alert.alert(t('timeline.addWhere'), t('timeline.addWhereBody'), [
@@ -206,7 +206,7 @@ export default function TimelineScreen() {
       { text: t('timeline.files'), onPress: () => runUpload('files') },
       { text: t('common.cancel'), style: 'cancel' },
     ]);
-  }, [runUpload]);
+  }, [runUpload, t]);
 
   const openMenu = useCallback(() => {
     if (coach) dismissCoach();
@@ -235,7 +235,7 @@ export default function TimelineScreen() {
         { text: t('common.cancel'), style: 'cancel' },
       ]);
     }, 350);
-  }, [addTargets]);
+  }, [addTargets, t]);
 
   const reorderInChapter = useCallback(async (chapterId: string, { from, to }: ReorderableListReorderEvent) => {
     if (!eventId) return;
@@ -247,7 +247,7 @@ export default function TimelineScreen() {
       Alert.alert(t('timeline.orderFail'), t('common.tryAgain'));
       load();
     }
-  }, [eventId, chapters, load]);
+  }, [eventId, chapters, load, t]);
 
   const archive = useCallback(async (chapterId: string, moment: TimelineMoment) => {
     if (!eventId) return;
@@ -261,7 +261,7 @@ export default function TimelineScreen() {
       Alert.alert(t('timeline.archiveFail'), t('common.tryAgain'));
       load();
     }
-  }, [eventId, load]);
+  }, [eventId, load, t]);
 
   const restore = useCallback(async (item: TimelineArchived) => {
     if (!eventId) return;

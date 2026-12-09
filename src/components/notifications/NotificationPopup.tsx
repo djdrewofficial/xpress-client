@@ -80,7 +80,7 @@ export function NotificationPopup({
         useNativeDriver: true,
       }),
     ]).start();
-  }, [visible, popup?.id, opacity, scale, translateY]);
+  }, [visible, popup, opacity, scale, translateY]);
 
   if (!popup) return null;
 

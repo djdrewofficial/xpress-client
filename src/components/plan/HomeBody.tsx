@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, ContentColumn, CountdownHero, EmojiIcon, FocusedStatusBar, Icon, useC } from '@/components/ui';
 import { useT } from '@/lib/i18n';
-import { Brand, Fonts, Gradients, Radius, Shadow, Space, Type } from '@/lib/theme';
+import { Brand, Fonts, Gradients, Radius, Shadow, Type } from '@/lib/theme';
 
 export type HomeResume = {
   icon: string | null;

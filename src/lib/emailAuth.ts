@@ -1,6 +1,7 @@
 import type { AuthError } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 
+import { noteAuthEmailRequested } from '@/lib/authEmailRequests';
 import { emailLooksValid } from '@/lib/phone';
 import { passwordIssue, passwordServerIssue, type PasswordIssue } from '@/lib/passwords';
 import {
@@ -62,6 +63,7 @@ export async function signUpWithEmail(
   if (!emailLooksValid(clean)) return { ok: false, error: 'invalidEmail' };
   const issue = passwordIssue(password, clean);
   if (issue) return { ok: false, error: issue };
+  await noteAuthEmailRequested();
   const { data, error } = await supabase.auth.signUp({
     email: clean,
     password,
@@ -92,6 +94,7 @@ export async function sendPasswordReset(email: string): Promise<{ ok: true } | {
   const clean = email.trim().toLowerCase();
   if (!emailLooksValid(clean)) return { ok: false, error: 'invalidEmail' };
   try {
+    await noteAuthEmailRequested();
     // Exact allow-listed value: xpressclient://auth/reset. The shared recovery
     // template uses this redirect to show {{ .Token }} for the app.
     const { error } = await supabase.auth.resetPasswordForEmail(clean, { redirectTo: resetRedirectUrl() });
@@ -125,6 +128,7 @@ export async function verifyRecoveryCode(
 export async function resendConfirmation(email: string): Promise<{ ok: true } | { ok: false; error: EmailAuthError }> {
   const clean = email.trim().toLowerCase();
   if (!emailLooksValid(clean)) return { ok: false, error: 'invalidEmail' };
+  await noteAuthEmailRequested();
   const { error } = await supabase.auth.resend({
     type: 'signup',
     email: clean,

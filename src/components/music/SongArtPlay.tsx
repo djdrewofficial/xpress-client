@@ -6,6 +6,8 @@ import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-au
 
 import { Icon, PlayPauseIcon, useC } from '@/components/ui';
 import { useT } from '@/lib/i18n';
+import { claimPreview, releasePreview } from '@/lib/previewCoordinator';
+import { toSafeMediaUrl } from '@/lib/safeUrls';
 import { preloadPreviewUrls, resolvePreviewUrlCached, type PreviewSeed } from '@/lib/songPreview';
 
 export type PreviewTarget = {
@@ -33,6 +35,7 @@ export function useSongPreviewPlayer() {
   const currentUri = useRef<string | null>(null);
   const playingIdRef = useRef<string | null>(null);
   const loadingIdRef = useRef<string | null>(null);
+  const claimToken = useRef<symbol | null>(null);
   playingIdRef.current = playingId;
   loadingIdRef.current = loadingId;
 
@@ -40,8 +43,23 @@ export function useSongPreviewPlayer() {
     void setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
   }, []);
 
+  const stopLocal = useCallback(() => {
+    gen.current += 1;
+    try {
+      player.pause();
+    } catch {
+      /* already stopped */
+    }
+    setPlayingId(null);
+    setLoadingId(null);
+  }, [player]);
+
   useEffect(
     () => () => {
+      if (claimToken.current) {
+        releasePreview(claimToken.current);
+        claimToken.current = null;
+      }
       try {
         player.pause();
       } catch {
@@ -62,16 +80,16 @@ export function useSongPreviewPlayer() {
     async (target: PreviewTarget) => {
       // Tap again while playing or resolving this row → stop / cancel.
       if (playingIdRef.current === target.id || loadingIdRef.current === target.id) {
-        gen.current += 1;
-        try {
-          player.pause();
-        } catch {
-          /* already stopped */
+        stopLocal();
+        if (claimToken.current) {
+          releasePreview(claimToken.current);
+          claimToken.current = null;
         }
-        setPlayingId(null);
-        setLoadingId(null);
         return;
       }
+
+      // Stop any other screen's preview before starting this one.
+      claimToken.current = claimPreview(stopLocal);
 
       const ticket = ++gen.current;
       // Immediate feedback — don't wait for URL resolve or ExoPlayer buffer.
@@ -83,7 +101,8 @@ export function useSongPreviewPlayer() {
         /* already stopped */
       }
 
-      const url = await resolvePreviewUrlCached(target.title, target.artist, target.previewUrl);
+      const resolved = await resolvePreviewUrlCached(target.title, target.artist, target.previewUrl);
+      const url = toSafeMediaUrl(resolved);
       if (ticket !== gen.current) return;
       if (!url) {
         setLoadingId(null);
@@ -110,7 +129,7 @@ export function useSongPreviewPlayer() {
         setLoadingId(null);
       }
     },
-    [player],
+    [player, stopLocal],
   );
 
   const preload = useCallback((targets: PreviewSeed[], limit = 8) => {
@@ -118,15 +137,12 @@ export function useSongPreviewPlayer() {
   }, []);
 
   const stop = useCallback(() => {
-    gen.current += 1;
-    try {
-      player.pause();
-    } catch {
-      /* already stopped */
+    stopLocal();
+    if (claimToken.current) {
+      releasePreview(claimToken.current);
+      claimToken.current = null;
     }
-    setPlayingId(null);
-    setLoadingId(null);
-  }, [player]);
+  }, [stopLocal]);
 
   const busyId =
     loadingId ??
@@ -163,6 +179,7 @@ export function SongArtPlay({
   const c = useC();
   const { t } = useT();
   const radius = Math.max(8, Math.round(size / 6));
+  const art = toSafeMediaUrl(artworkUrl);
   return (
     <Pressable
       onPress={onPress}
@@ -170,8 +187,8 @@ export function SongArtPlay({
       accessibilityRole="button"
       accessibilityLabel={t('add.previewA11y', { title })}
       style={[styles.wrap, { width: size, height: size, borderRadius: radius }]}>
-      {artworkUrl ? (
-        <Image source={{ uri: artworkUrl }} style={{ width: size, height: size, borderRadius: radius }} />
+      {art ? (
+        <Image source={{ uri: art }} style={{ width: size, height: size, borderRadius: radius }} />
       ) : (
         <LinearGradient
           colors={[c.accent, '#2a1a52']}

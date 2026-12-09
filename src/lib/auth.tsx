@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 
 import { claimEventInvites } from '@/lib/claimInvites';
+import { clearPendingLink } from '@/lib/eventLinks';
 import { hydrateMembership, noteAccountType, resetMembershipMemory } from '@/lib/membership';
 import { teardownPushRegistration } from '@/lib/pushTokenStore';
 import { applyLocalSignOutHold, authLoading, recoveryUserIdForAuthEvent } from '@/lib/recoveryGate';
@@ -269,8 +270,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
         // session for the user, including XOS in the browser.
         signOut: async () => {
           const uid = sessionRef.current?.user.id ?? null;
-          // Deactivate push tokens while the JWT is still valid for RLS.
+          // Drop this device's push row while the JWT is still valid for RLS.
           await teardownPushRegistration(uid).catch(() => {});
+          await clearPendingLink().catch(() => {});
+          try {
+            const { GoogleSignin } = await import('@react-native-google-signin/google-signin');
+            await GoogleSignin.signOut();
+          } catch {
+            // Google play services / native module may be unavailable.
+          }
           const held = applyLocalSignOutHold();
           profileReq.current += 1;
           resetMembershipMemory();

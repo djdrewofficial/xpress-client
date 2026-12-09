@@ -4,10 +4,16 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Modal, Platfor
 import { Icon, useC } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
-import { Brand, Fonts, Radius, Space } from '@/lib/theme';
+import { safeExternalUrl } from '@/lib/safeUrls';
 import { getSocialPromptState, saveSocialHandles, type SocialPromptState } from '@/lib/social';
+import { Brand, Fonts, Radius, Space } from '@/lib/theme';
 
 const cleanHandle = (s: string) => s.trim().replace(/^@+/, '');
+
+function openSafe(url: string | null | undefined) {
+  const safe = safeExternalUrl(url);
+  if (safe) Linking.openURL(safe).catch(() => {});
+}
 
 export function SocialPrompt() {
   const c = useC();
@@ -40,7 +46,7 @@ export function SocialPrompt() {
     try {
       await saveSocialHandles(skip ? null : cleanHandle(ig) || null, skip ? null : cleanHandle(tt) || null);
     } catch {
-      Alert.alert("Couldn't save", 'Please check your connection and try again.');
+      Alert.alert(t('common.couldntSave'), t('social.saveFailedBody'));
       return; // leave the prompt open so they can retry / dismiss
     } finally {
       setBusy(false); // never leave the spinner (and the un-dismissable modal) stuck
@@ -65,12 +71,12 @@ export function SocialPrompt() {
           {step === 1 ? (
             <>
               <Icon name="camera" size={40} color={c.accent} />
-              <Text style={[styles.title, { color: c.text }]}>Let&apos;s connect!</Text>
+              <Text style={[styles.title, { color: c.text }]}>{t('social.connectTitle')}</Text>
               <Text style={[styles.sub, { color: c.textSecondary }]}>{t('social.optional')}</Text>
 
               <View style={styles.fields}>
-                <Field label="Instagram" value={ig} onChange={setIg} c={c} />
-                <Field label="TikTok" value={tt} onChange={setTt} c={c} />
+                <Field label="Instagram" value={ig} onChange={setIg} placeholder={t('social.handlePlaceholder')} c={c} />
+                <Field label="TikTok" value={tt} onChange={setTt} placeholder={t('social.handlePlaceholder')} c={c} />
               </View>
 
               <Pressable onPress={() => resolve(false)} disabled={busy} style={[styles.primary, { backgroundColor: Brand.purple, opacity: busy ? 0.7 : 1 }]}>
@@ -83,28 +89,26 @@ export function SocialPrompt() {
           ) : (
             <>
               <Icon name="sparkles" size={40} color={c.accent} />
-              <Text style={[styles.title, { color: c.text }]}>Follow along!</Text>
-              <Text style={[styles.sub, { color: c.textSecondary }]}>
-                Follow us for inspo, real weddings, and behind-the-scenes.
-              </Text>
+              <Text style={[styles.title, { color: c.text }]}>{t('social.followTitle')}</Text>
+              <Text style={[styles.sub, { color: c.textSecondary }]}>{t('social.followBody')}</Text>
 
               <View style={styles.fields}>
                 {state.company_instagram ? (
-                  <Pressable onPress={() => Linking.openURL(state.company_instagram!)} style={[styles.followBtn, { backgroundColor: '#E1306C' }]}>
+                  <Pressable onPress={() => openSafe(state.company_instagram)} style={[styles.followBtn, { backgroundColor: '#E1306C' }]}>
                     <Icon name="camera" size={18} color="#fff" />
-                    <Text style={styles.followTxt}>Follow on Instagram</Text>
+                    <Text style={styles.followTxt}>{t('social.followInstagram')}</Text>
                   </Pressable>
                 ) : null}
                 {state.company_tiktok ? (
-                  <Pressable onPress={() => Linking.openURL(state.company_tiktok!)} style={[styles.followBtn, { backgroundColor: '#111' }]}>
+                  <Pressable onPress={() => openSafe(state.company_tiktok)} style={[styles.followBtn, { backgroundColor: '#111' }]}>
                     <Icon name="music" size={18} color="#fff" />
-                    <Text style={styles.followTxt}>Follow on TikTok</Text>
+                    <Text style={styles.followTxt}>{t('social.followTiktok')}</Text>
                   </Pressable>
                 ) : null}
               </View>
 
               <Pressable onPress={() => setState(null)} style={[styles.primary, { backgroundColor: Brand.purple }]}>
-                <Text style={styles.primaryTxt}>Done</Text>
+                <Text style={styles.primaryTxt}>{t('common.done')}</Text>
               </Pressable>
             </>
           )}
@@ -114,7 +118,19 @@ export function SocialPrompt() {
   );
 }
 
-function Field({ label, value, onChange, c }: { label: string; value: string; onChange: (v: string) => void; c: ReturnType<typeof useC> }) {
+function Field({
+  label,
+  value,
+  onChange,
+  placeholder,
+  c,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  c: ReturnType<typeof useC>;
+}) {
   return (
     <View style={{ gap: 5 }}>
       <Text style={[styles.fieldLab, { color: c.textTertiary }]}>{label.toUpperCase()}</Text>
@@ -124,7 +140,7 @@ function Field({ label, value, onChange, c }: { label: string; value: string; on
           style={[styles.input, { color: c.text }]}
           value={value}
           onChangeText={(t) => onChange(t.replace(/^@+/, ''))}
-          placeholder="yourhandle"
+          placeholder={placeholder}
           placeholderTextColor={c.textTertiary}
           autoCapitalize="none"
           autoCorrect={false}

@@ -4,12 +4,15 @@ import test from 'node:test';
 import {
   allowWebViewNavigation,
   buildScreenDocument,
+  EMBED_BASE_URL,
   hrefForTab,
   parseAppNotificationUrl,
   resolveNotificationTap,
+  screenHref,
   targetFromMessage,
   targetFromPopup,
   targetFromPushData,
+  webViewOrigins,
 } from './appNotificationRouting.ts';
 
 test('hrefForTab maps shipped tabs and falls back My Event for unpaid surfaces', () => {
@@ -41,6 +44,32 @@ test('parseAppNotificationUrl reads message, screen, and tab deep links', () => 
   });
   assert.equal(parseAppNotificationUrl('https://example.com/nope'), null);
   assert.equal(parseAppNotificationUrl(''), null);
+});
+
+test('parseAppNotificationUrl keeps a single eventId query and encodes the id', () => {
+  assert.deepEqual(parseAppNotificationUrl('xpressclient://screen/scr-9?eventId=evt-1'), {
+    kind: 'screen',
+    screenId: 'scr-9',
+    eventId: 'evt-1',
+    href: '/notification-screen/scr-9?eventId=evt-1',
+  });
+  assert.deepEqual(parseAppNotificationUrl('xpressclient://message/m1?eventId=evt-2'), {
+    kind: 'message',
+    messageId: 'm1',
+    eventId: 'evt-2',
+  });
+  assert.equal(screenHref('scr-9', 'evt-1'), '/notification-screen/scr-9?eventId=evt-1');
+  assert.equal(screenHref('scr-9', null), '/notification-screen/scr-9');
+  assert.equal(screenHref('a/b', 'x y'), '/notification-screen/a%2Fb?eventId=x%20y');
+  // Query must not stick to the id when sliced as a path.
+  const messy = parseAppNotificationUrl('xpressclient://screen/scr-9?eventId=evt-1&extra=1');
+  assert.equal(messy?.kind, 'screen');
+  if (messy?.kind === 'screen') {
+    assert.equal(messy.screenId, 'scr-9');
+    assert.equal(messy.eventId, 'evt-1');
+    assert.equal(messy.href.includes('?eventId='), true);
+    assert.equal(messy.href.includes('?eventId=evt-1?eventId='), false);
+  }
 });
 
 test('resolveNotificationTap prefers deep_link tab/screen over message id', () => {
@@ -91,7 +120,7 @@ test('targetFromMessage and targetFromPopup follow contract fields', () => {
   );
 });
 
-test('targetFromPushData reads Expo data payload', () => {
+test('targetFromPushData reads Expo data payload including eventId', () => {
   assert.deepEqual(
     targetFromPushData({ deepLink: 'xpressclient://tab/music', messageId: 'm9' }),
     { kind: 'tab', tab: 'music', href: '/music' },
@@ -100,6 +129,25 @@ test('targetFromPushData reads Expo data payload', () => {
     kind: 'message',
     messageId: 'only-id',
   });
+  assert.deepEqual(targetFromPushData({ messageId: 'm1', eventId: 'evt-9' }), {
+    kind: 'message',
+    messageId: 'm1',
+    eventId: 'evt-9',
+  });
+  assert.deepEqual(
+    targetFromPushData({
+      deepLink: 'xpressclient://screen/scr-1',
+      screenId: 'scr-1',
+      eventId: 'evt-3',
+      messageId: 'm2',
+    }),
+    {
+      kind: 'screen',
+      screenId: 'scr-1',
+      eventId: 'evt-3',
+      href: '/notification-screen/scr-1?eventId=evt-3',
+    },
+  );
   assert.deepEqual(targetFromPushData(null), { kind: 'none' });
 });
 
@@ -110,6 +158,8 @@ test('allowWebViewNavigation sandboxes origins and opens other https externally'
   assert.equal(allowWebViewNavigation('https://other.example.com/x', allowed), 'external');
   assert.equal(allowWebViewNavigation('javascript:alert(1)', allowed), 'block');
   assert.equal(allowWebViewNavigation('file:///etc/passwd', allowed), 'block');
+  assert.equal(allowWebViewNavigation('data:text/html,hi', allowed), 'block');
+  assert.equal(allowWebViewNavigation('blob:https://x/1', allowed), 'block');
 });
 
 test('buildScreenDocument wraps body and a scrollable iframe embed', () => {
@@ -124,4 +174,15 @@ test('buildScreenDocument wraps body and a scrollable iframe embed', () => {
   assert.match(html, /iframe src="https:\/\/calendar\.example\.com\/x"/);
   assert.match(html, /min-height: 520px/);
   assert.match(html, /-webkit-overflow-scrolling: touch/);
+});
+
+test('the WebView base document load stays in the WebView with the origins XOS sends', () => {
+  // XOS lists its own origin plus the embed's; it does not know the app's base URL.
+  const fromXos = ['https://xos.xpressdjs.com', 'https://api.leadconnectorhq.com'];
+  const origins = webViewOrigins(fromXos);
+  assert.equal(allowWebViewNavigation(EMBED_BASE_URL, origins), 'allow');
+  assert.equal(allowWebViewNavigation(`${EMBED_BASE_URL}/`, origins), 'allow');
+  assert.equal(allowWebViewNavigation('https://api.leadconnectorhq.com/widget/booking/x', origins), 'allow');
+  assert.equal(allowWebViewNavigation('https://evil.example/', origins), 'external');
+  assert.deepEqual(webViewOrigins(['', 'https://a.example']), [new URL(EMBED_BASE_URL).origin, 'https://a.example']);
 });

@@ -29,11 +29,8 @@ import {
 import { Type } from '@/lib/theme';
 import { staffSeesFinancials, useAuth } from '@/lib/auth';
 import { managesEvent, viewerRole } from '@/lib/membership';
-import { appleAuthorizationCode, sessionUsesApple } from '@/lib/socialAuth';
 import { useEvent } from '@/lib/events';
 import {
-  clearStoredAccount,
-  deleteAccount,
   loadAccount,
   OFFICE_EMAIL_FALLBACK,
   OFFICE_PHONE,
@@ -41,6 +38,10 @@ import {
 } from '@/lib/account';
 import { translate, useT, type Locale } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
+import { pickTeamPerson, type StaffRow } from '@/lib/teamContact';
+import { useDeleteAccount } from '@/components/useDeleteAccount';
+
+const GUEST_ROLE = '';
 
 export default function AccountScreen() {
   const c = useC();
@@ -52,32 +53,36 @@ export default function AccountScreen() {
   const [data, setData] = useState<AccountData | null>(null);
   const [venueName, setVenueName] = useState<string | null>(null);
   const [coupleName, setCoupleName] = useState<string | null>(null);
-  const [guestRole, setGuestRole] = useState('Guest');
+  const [guestRole, setGuestRole] = useState(GUEST_ROLE);
   const [team, setTeam] = useState<{ name: string; detail: string } | null>(null);
-  const [accountName, setAccountName] = useState(profile?.firstName || 'Your account');
+  const { locale, setLocale, t } = useT();
+  const [accountName, setAccountName] = useState(profile?.firstName || t('event.yourAccount'));
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [consentReload, setConsentReload] = useState(0);
-  const { locale, setLocale, t } = useT();
 
   const [showInvite, setShowInvite] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [switcher, setSwitcher] = useState(false);
   const [packageOpen, setPackageOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const [legal, setLegal] = useState<LegalDoc | null>(null);
-  const [deletePhase, setDeletePhase] = useState<'confirm' | 'working' | 'done' | 'error'>('confirm');
+  const deletion = useDeleteAccount();
 
   const load = useCallback(async () => {
     if (!profile) return;
     const isGuest = viewerRole(event, profile.accountType) === 'guest';
     const canSeeFinancials = profile.accountType === 'staff' ? staffSeesFinancials(profile) : true;
     try {
-      const account = event ? await loadAccount(event.id, isGuest, canSeeFinancials) : null;
+      const account = event
+        ? await loadAccount(event.id, isGuest, canSeeFinancials, {
+            addon: translate(locale, 'event.addonFallback'),
+            discount: translate(locale, 'event.discountFallback'),
+          })
+        : null;
       const [venue, couple, role, person, name] = await Promise.all([
         event ? loadVenueName(event.venue_id) : Promise.resolve(null),
         event ? loadCoupleName(event.id, event.name) : Promise.resolve(null),
-        isGuest && profile.eventGuestId ? loadGuestRole(profile.eventGuestId) : Promise.resolve('Guest'),
+        isGuest && profile.eventGuestId ? loadGuestRole(profile.eventGuestId) : Promise.resolve(GUEST_ROLE),
         event ? loadTeamPerson(event.id, account?.companyName ?? null, locale) : Promise.resolve(null),
         loadAccountName(profile, locale),
       ]);
@@ -87,6 +92,8 @@ export default function AccountScreen() {
       setGuestRole(role);
       setTeam(person);
       setAccountName(name);
+    } catch {
+      // Keep whatever loaded last; pull to refresh tries again.
     } finally {
       setLoading(false);
     }
@@ -106,21 +113,6 @@ export default function AccountScreen() {
     setConsentReload((n) => n + 1);
     setRefreshing(false);
   }, [load]);
-
-  const confirmDelete = useCallback(async () => {
-    setDeletePhase('working');
-    // Apple only returns a fresh authorization code from another Sign in with Apple
-    // prompt. Cancel still deletes the Xpress account. Revocation itself is server-side.
-    const code = sessionUsesApple(session) ? await appleAuthorizationCode() : null;
-    const ok = await deleteAccount({ appleAuthorizationCode: code });
-    if (!ok) {
-      setDeletePhase('error');
-      return;
-    }
-    await clearStoredAccount(session?.user.id ?? null);
-    setDeleteOpen(false);
-    await signOut();
-  }, [session, signOut]);
 
   const isStaff = profile?.accountType === 'staff';
   const emailAddress = (data?.officeEmail?.trim() || OFFICE_EMAIL_FALLBACK).trim();
@@ -159,7 +151,7 @@ export default function AccountScreen() {
         banner={hiddenReason ? hiddenFinancialsBanner(hiddenReason, locale) : null}
         guest={
           viewerRole(event, profile?.accountType) === 'guest' && event
-            ? { role: guestRole === 'Guest' || !guestRole ? t('common.guest') : guestRole, invitedBy: coupleName || event.name }
+            ? { role: guestRole || t('common.guest'), invitedBy: coupleName || event.name }
             : null
         }
         eventFacts={
@@ -202,11 +194,8 @@ export default function AccountScreen() {
         onTerms={() => setLegal('terms')}
         onDeletion={() => setLegal('deletion')}
         onSignOut={() => signOut()}
-        onDelete={() => {
-          setDeletePhase('confirm');
-          setDeleteOpen(true);
-        }}
-        deleting={deletePhase === 'working'}
+        onDelete={deletion.start}
+        deleting={deletion.deleting}
         language={locale}
         onLanguage={setLocale}
         notificationPrefs={<NotificationPrefsSetting reloadSignal={consentReload} />}
@@ -241,19 +230,7 @@ export default function AccountScreen() {
       ) : null}
       <InviteSentSheet visible={!!sentTo} email={sentTo ?? ''} onClose={() => setSentTo(null)} />
       <LegalSheet visible={legal != null} doc={legal} onClose={() => setLegal(null)} />
-      <DeleteAccountSheet
-        visible={deleteOpen}
-        phase={deletePhase}
-        onClose={() => {
-          if (deletePhase === 'working') return;
-          setDeleteOpen(false);
-        }}
-        onConfirm={confirmDelete}
-        onDone={() => {
-          setDeleteOpen(false);
-          signOut();
-        }}
-      />
+      <DeleteAccountSheet {...deletion.sheet} />
       <Sheet visible={packageOpen} onClose={() => setPackageOpen(false)} title={data?.packageName ?? t('event.package')}>
         {data ? <PackageDetails data={data} /> : null}
       </Sheet>
@@ -407,39 +384,28 @@ async function loadCoupleName(eventId: string, fallback: string | null): Promise
 async function loadGuestRole(guestId: string): Promise<string> {
   try {
     const { data, error } = await supabase.from('event_guests').select('relationship').eq('id', guestId).maybeSingle();
-    if (error || !data) return 'Guest';
+    if (error || !data) return GUEST_ROLE;
     const relationship = (data as { relationship?: string | null }).relationship?.trim();
-    return relationship || 'Guest';
+    return relationship || GUEST_ROLE;
   } catch {
-    return 'Guest';
+    return GUEST_ROLE;
   }
 }
 
 async function loadTeamPerson(eventId: string, companyName: string | null, locale: Locale): Promise<{ name: string; detail: string }> {
-  const company = companyName?.trim() || 'Xpress Entertainment';
-  const fallback = { name: company, detail: translate(locale, 'event.teamFallback') };
+  const labels = {
+    companyName,
+    teamFallback: translate(locale, 'event.teamFallback'),
+    djFallback: translate(locale, 'event.djFallback'),
+  };
   try {
     const { data, error } = await supabase
       .from('event_staff')
       .select('role, employee:employees(first_name, last_name)')
       .eq('event_id', eventId);
-    if (error || !data?.length) return fallback;
-    const rows = (data as unknown as {
-      role: string | null;
-      employee:
-        | { first_name: string | null; last_name: string | null }
-        | { first_name: string | null; last_name: string | null }[]
-        | null;
-    }[]).map((row) => ({
-      role: row.role,
-      employee: Array.isArray(row.employee) ? row.employee[0] ?? null : row.employee,
-    }));
-    const dj = rows.find((row) => /dj|mc|entertain/i.test(row.role ?? '')) ?? rows[0];
-    const name = [dj.employee?.first_name, dj.employee?.last_name].filter(Boolean).join(' ') || company;
-    const role = dj.role?.trim() || translate(locale, 'event.djFallback');
-    return { name, detail: `${role} · ${company}` };
+    return pickTeamPerson({ rows: (data ?? null) as unknown as StaffRow[] | null, denied: !!error, ...labels });
   } catch {
-    return fallback;
+    return pickTeamPerson({ rows: null, denied: true, ...labels });
   }
 }
 
