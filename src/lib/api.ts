@@ -1,5 +1,10 @@
 import type { AuthError } from '@supabase/supabase-js';
 
+import {
+  noteMfaBlockedResponse,
+  replayMfaBlockedRequest,
+  type StaffMfaRetryResult,
+} from '@/lib/staffMfaRequired';
 import { supabase } from '@/lib/supabase';
 
 /* Shared helpers for talking to the XOS backend. Previously copy-pasted into
@@ -85,12 +90,24 @@ function withBearer(init: RequestInit, token: string | null): RequestInit {
 
 /** Fetch XOS with the current access token. On 401, refresh the session once
     and retry the same request. The user is sent to sign-in only when that
-    refresh fails because the refresh token was revoked. */
+    refresh fails because the refresh token was revoked.
+
+    Staff MFA (`code: "mfa_required"`, usually HTTP 403) is not a dead session:
+    surface it once and return the response as-is — no refresh loop, no sign-out. */
 export async function authorizedFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const first = await fetch(url, withBearer(init, await currentAccessToken()));
+  if (await noteMfaBlockedResponse(url, init, first)) return first;
   if (first.status !== 401 || init.signal?.aborted) return first;
 
   const next = await refreshAfterUnauthorized();
   if (!next || init.signal?.aborted) return first;
-  return fetch(url, withBearer(init, next));
+  const retry = await fetch(url, withBearer(init, next));
+  await noteMfaBlockedResponse(url, init, retry);
+  return retry;
+}
+
+/** After in-app MFA succeeds: probe the blocked read once (with the refreshed
+    token) and clear the gate. See replayMfaBlockedRequest. */
+export function retryAfterStaffMfa(): Promise<StaffMfaRetryResult> {
+  return replayMfaBlockedRequest(authorizedFetch);
 }

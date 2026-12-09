@@ -1,4 +1,5 @@
 import { apiBase, authorizedFetch } from '@/lib/api';
+import { isMfaRequiredResponse, notifyStaffMfaRequired } from '@/lib/staffMfaRequired';
 
 const TIMEOUT_MS = 12000;
 
@@ -13,7 +14,9 @@ export type MobileFailure = {
 
 export type MobileResult<T = unknown> = { ok: true; data: T } | MobileFailure;
 
-/** JSON call to XOS /api/mobile. Uses authorizedFetch so a 401 refreshes once. */
+/** JSON call to XOS /api/mobile. Uses authorizedFetch so a 401 refreshes once.
+    Staff MFA failures are surfaced centrally (see staffMfaRequired) and returned
+    as a normal MobileFailure — callers should not log the user out. */
 export async function mobileJson(
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
@@ -33,6 +36,8 @@ export async function mobileJson(
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
       const record = json && typeof json === 'object' ? (json as Record<string, unknown>) : {};
+      // authorizedFetch already notifies; keep this for callers that mock fetch.
+      if (isMfaRequiredResponse(res.status, json)) notifyStaffMfaRequired();
       return {
         ok: false,
         status: res.status,

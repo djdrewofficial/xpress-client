@@ -550,6 +550,34 @@ export const appEn = {
   'staff.dateTbd': 'DATE TBD',
   'staff.eyebrow': 'Staff · {{company}}',
 
+  'staffMfa.title': 'Two-factor sign-in required',
+  'staffMfa.bodyTotp':
+    'Enter the 6-digit code from your authenticator app to unlock staff tools. This verifies the session on this device — you stay signed in.',
+  'staffMfa.bodyPhone':
+    'Enter the 6-digit code we texted you to unlock staff tools. This verifies the session on this device — you stay signed in.',
+  'staffMfa.bodyEmail':
+    'Enter the 6-digit code we emailed you to unlock staff tools. This verifies the session on this device — you stay signed in.',
+  'staffMfa.bodyOffice':
+    'Staff tools need two-factor authentication on this device, but no authenticator, text, or email factor is set up for this login yet.',
+  'staffMfa.officeHelp':
+    'Ask the office to enroll two-factor for your XOS staff login (authenticator or email codes under My Account → Security on the web). Then return here and open a staff screen again.',
+  'staffMfa.verify': 'Verify',
+  'staffMfa.verifying': 'Verifying…',
+  'staffMfa.resend': 'Send a new code',
+  'staffMfa.resendFirst': 'Send a code first, then enter it.',
+  'staffMfa.sentPhone': 'We sent a text with a code.',
+  'staffMfa.sentEmail': 'We sent a code to {{email}}.',
+  'staffMfa.yourEmail': 'your email',
+  'staffMfa.stillRequired': 'Still blocked after verifying. Try again or contact the office.',
+  'staffMfa.dismiss': 'Not now',
+  'staffMfa.enterSixDigits': 'Enter the 6-digit code.',
+  'staffMfa.noAuthenticator': 'No authenticator is set up on this account.',
+  'staffMfa.challengeFailed': "Couldn't start verification. Try again.",
+  'staffMfa.codeRejected': "That code didn't work. Check it and try again.",
+  'staffMfa.sendFailed': "Couldn't send a code. Try again in a moment.",
+  'staffMfa.verifiedTitle': 'Verified',
+  'staffMfa.verifiedRetry': 'This device is verified for staff tools. Try that again.',
+
   'vendor.whyTitle': 'Why we ask for this',
   'vendor.whyBody': "Add everyone working your day — photographer, planner, venue, florist, and more. Having each vendor's contact info lets our team reach out and coordinate timing directly with them, so your day flows seamlessly — especially when you don't have a separate planner pulling everyone together.",
   'vendor.empty': 'No vendors added yet.',
@@ -1151,6 +1179,34 @@ export const appEs: Record<keyof typeof appEn, string> = {
   'staff.tbd': 'Por definir',
   'staff.dateTbd': 'FECHA POR DEFINIR',
   'staff.eyebrow': 'Equipo · {{company}}',
+
+  'staffMfa.title': 'Se requiere verificación en dos pasos',
+  'staffMfa.bodyTotp':
+    'Ingresen el código de 6 dígitos de su app de autenticación para desbloquear las herramientas del personal. Esto verifica la sesión en este dispositivo; siguen con la sesión iniciada.',
+  'staffMfa.bodyPhone':
+    'Ingresen el código de 6 dígitos que les enviamos por mensaje de texto para desbloquear las herramientas del personal. Esto verifica la sesión en este dispositivo; siguen con la sesión iniciada.',
+  'staffMfa.bodyEmail':
+    'Ingresen el código de 6 dígitos que les enviamos por correo para desbloquear las herramientas del personal. Esto verifica la sesión en este dispositivo; siguen con la sesión iniciada.',
+  'staffMfa.bodyOffice':
+    'Las herramientas del personal requieren verificación en dos pasos en este dispositivo, pero este inicio de sesión aún no tiene autenticador, texto ni correo configurado.',
+  'staffMfa.officeHelp':
+    'Pidan a la oficina que active la verificación en dos pasos para su acceso de personal en XOS (autenticador o códigos por correo en Mi cuenta → Seguridad en la web). Luego vuelvan aquí y abran de nuevo una pantalla de personal.',
+  'staffMfa.verify': 'Verificar',
+  'staffMfa.verifying': 'Verificando…',
+  'staffMfa.resend': 'Enviar un código nuevo',
+  'staffMfa.resendFirst': 'Primero envíen un código y luego ingrésenlo.',
+  'staffMfa.sentPhone': 'Les enviamos un mensaje de texto con un código.',
+  'staffMfa.sentEmail': 'Enviamos un código a {{email}}.',
+  'staffMfa.yourEmail': 'su correo',
+  'staffMfa.stillRequired': 'Sigue bloqueado después de verificar. Inténtenlo de nuevo o contacten a la oficina.',
+  'staffMfa.dismiss': 'Ahora no',
+  'staffMfa.enterSixDigits': 'Ingresen el código de 6 dígitos.',
+  'staffMfa.noAuthenticator': 'Esta cuenta no tiene una app de autenticación configurada.',
+  'staffMfa.challengeFailed': 'No se pudo iniciar la verificación. Inténtenlo de nuevo.',
+  'staffMfa.codeRejected': 'Ese código no funcionó. Revísenlo e inténtenlo de nuevo.',
+  'staffMfa.sendFailed': 'No se pudo enviar un código. Inténtenlo de nuevo en un momento.',
+  'staffMfa.verifiedTitle': 'Verificado',
+  'staffMfa.verifiedRetry': 'Este dispositivo ya está verificado para las herramientas del personal. Inténtenlo de nuevo.',
 
   'vendor.whyTitle': 'Por qué lo pedimos',
   'vendor.whyBody': 'Agreguen a todos los que trabajan su día: fotógrafo, planificador, salón, florista y más. Con el contacto de cada proveedor, nuestro equipo puede coordinar los tiempos directamente con ellos para que su día fluya — sobre todo si no tienen un planificador aparte que reúna a todos.',
