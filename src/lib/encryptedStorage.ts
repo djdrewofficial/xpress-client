@@ -42,12 +42,18 @@ export function createEncryptedStorage(opts: EncryptedStorageOptions): ByteStore
   async function aesKey(): Promise<Uint8Array> {
     if (!keyPromise) {
       keyPromise = (async () => {
+        // A read that throws (keychain locked, keystore busy) must not mint a
+        // replacement key: that would orphan every value sealed with the old one.
         const existing = await opts.secure.getItemAsync(keyName);
         if (existing && /^[0-9a-f]{64}$/i.test(existing)) return fromHex(existing);
         const bytes = opts.randomBytes(32);
         await opts.secure.setItemAsync(keyName, toHex(bytes));
         return bytes;
       })();
+      // Retry on the next call instead of failing for the rest of the process.
+      keyPromise.catch(() => {
+        keyPromise = null;
+      });
     }
     return keyPromise;
   }
@@ -96,8 +102,16 @@ export function createEncryptedStorage(opts: EncryptedStorageOptions): ByteStore
       return raw;
     },
     async setItem(key, value) {
-      const sealed = await encrypt(value);
-      await opts.storage.setItem(key, sealed);
+      // Supabase writes the rotated refresh token here. If the key store is
+      // unavailable, keep the session in plaintext rather than lose it; the next
+      // successful read re-seals it.
+      let stored = value;
+      try {
+        stored = await encrypt(value);
+      } catch {
+        /* fall back to plaintext */
+      }
+      await opts.storage.setItem(key, stored);
     },
     async removeItem(key) {
       await opts.storage.removeItem(key);

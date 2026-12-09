@@ -70,6 +70,59 @@ test('migrates a legacy plaintext value on read', async () => {
   assert.ok(!raw.includes('legacy'));
 });
 
+function brokenSecure() {
+  const fail = async (): Promise<never> => {
+    throw new Error('keychain unavailable');
+  };
+  return { getItemAsync: fail, setItemAsync: fail, deleteItemAsync: fail };
+}
+
+test('keeps the session when the key store cannot be used on write', async () => {
+  const mem = memoryStores();
+  const store = createEncryptedStorage({
+    storage: mem.storage,
+    secure: brokenSecure(),
+    randomBytes: mem.randomBytes,
+  });
+  await store.setItem('sb-auth', '{"refresh_token":"rotated"}');
+  assert.equal(await store.getItem('sb-auth'), '{"refresh_token":"rotated"}');
+});
+
+test('serves a legacy plaintext session when the key store is unavailable', async () => {
+  const mem = memoryStores();
+  await mem.storage.setItem('sb-auth', '{"access_token":"legacy"}');
+  const store = createEncryptedStorage({
+    storage: mem.storage,
+    secure: brokenSecure(),
+    randomBytes: mem.randomBytes,
+  });
+  assert.equal(await store.getItem('sb-auth'), '{"access_token":"legacy"}');
+  assert.equal(mem.storage.dump().get('sb-auth'), '{"access_token":"legacy"}');
+});
+
+test('a failed key read is retried and does not mint a replacement key', async () => {
+  const mem = memoryStores();
+  const first = createEncryptedStorage({ storage: mem.storage, secure: mem.secure, randomBytes: mem.randomBytes });
+  await first.setItem('sb-auth', '{"access_token":"kept"}');
+  const savedKey = mem.secure.dump().get('xpress.session.aes');
+
+  let failNext = true;
+  const flaky = {
+    ...mem.secure,
+    async getItemAsync(key: string) {
+      if (failNext) {
+        failNext = false;
+        throw new Error('keychain locked');
+      }
+      return mem.secure.getItemAsync(key);
+    },
+  };
+  const second = createEncryptedStorage({ storage: mem.storage, secure: flaky, randomBytes: mem.randomBytes });
+  assert.equal(await second.getItem('sb-auth'), null);
+  assert.equal(mem.secure.dump().get('xpress.session.aes'), savedKey);
+  assert.equal(await second.getItem('sb-auth'), '{"access_token":"kept"}');
+});
+
 test('removeItem clears the ciphertext', async () => {
   const mem = memoryStores();
   const store = createEncryptedStorage({
