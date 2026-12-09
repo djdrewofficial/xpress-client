@@ -1,6 +1,6 @@
-import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
-import { LogBox, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, LogBox, Pressable, ScrollView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -18,8 +18,9 @@ import { adoptIncomingUrl } from '@/lib/authCallback';
 import { subscribeAuthUrls } from '@/lib/authLinkQueue';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { resetNavigationAction, rootAuthDestination } from '@/lib/recoveryGate';
-import { finishAuthAdopt, startAuthAdopt } from '@/lib/recoveryLink';
-import { LocaleProvider } from '@/lib/i18n';
+import { finishAuthAdopt, startAuthAdopt, type LinkConfirmation } from '@/lib/recoveryLink';
+import { LocaleProvider, useT } from '@/lib/i18n';
+import { deviceLocale, startupErrorCopy, startupErrorDetails } from '@/lib/startupError';
 import { BrandSplash } from '@/components/BrandSplash';
 import { patchTextFonts } from '@/lib/fontPatch';
 
@@ -58,20 +59,27 @@ function hideNativeSplash() {
 }
 
 function ErrorScreen({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const e = error as { message?: string; stack?: string } | undefined;
+  const copy = startupErrorCopy(deviceLocale());
+  const details = startupErrorDetails(error, __DEV__);
   return (
     <View style={{ flex: 1, backgroundColor: '#160f2b', padding: 24, paddingTop: 72 }}>
-      <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800', marginBottom: 10 }}>Startup error</Text>
+      <Text accessibilityRole="header" style={{ color: '#fff', fontSize: 22, fontWeight: '800', marginBottom: 10 }}>
+        {copy.title}
+      </Text>
+      <Text style={{ color: '#e9e4f5', fontSize: 16, lineHeight: 23, marginBottom: 16 }}>{copy.body}</Text>
       <ScrollView style={{ flex: 1, marginBottom: 12 }}>
-        <Text selectable style={{ color: '#f6b8b8', fontSize: 13, lineHeight: 19 }}>
-          {String(e?.message ?? error)}
-          {'\n\n'}
-          {String(e?.stack ?? '')}
-        </Text>
+        {details ? (
+          <Text selectable style={{ color: '#f6b8b8', fontSize: 13, lineHeight: 19 }}>
+            {details}
+          </Text>
+        ) : null}
       </ScrollView>
       {onRetry ? (
-        <Pressable onPress={onRetry} style={{ backgroundColor: '#4b328e', borderRadius: 12, paddingVertical: 14, alignItems: 'center' }}>
-          <Text style={{ color: '#fff', fontWeight: '700' }}>Try again</Text>
+        <Pressable
+          onPress={onRetry}
+          accessibilityRole="button"
+          style={{ backgroundColor: '#4b328e', borderRadius: 12, paddingVertical: 14, alignItems: 'center' }}>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>{copy.retry}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -132,15 +140,34 @@ function subscribeResetQueue(notify: () => void) {
 
 function IncomingLinks() {
   const { markPasswordReset } = useAuth();
+  const { t } = useT();
   const markReset = useRef(markPasswordReset);
   markReset.current = markPasswordReset;
+  const confirmLink = useCallback(
+    (info: LinkConfirmation) =>
+      new Promise<boolean>((resolve) => {
+        const body = info.replacesSession ? t('authLink.replaceBody') : t('authLink.unrequestedBody');
+        Alert.alert(
+          t('authLink.confirmTitle'),
+          body,
+          [
+            { text: t('common.cancel'), style: 'cancel', onPress: () => resolve(false) },
+            { text: t('authLink.continue'), onPress: () => resolve(true) },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) },
+        );
+      }),
+    [t],
+  );
+  const confirmRef = useRef(confirmLink);
+  confirmRef.current = confirmLink;
   useEffect(() => {
     const handle = async (url: string) => {
       if (adoptedUrls.has(url)) return;
       adoptedUrls.add(url);
       startAuthAdopt();
       try {
-        const result = await adoptIncomingUrl(url);
+        const result = await adoptIncomingUrl(url, (info) => confirmRef.current(info));
         if (result.status === 'recovery' && result.userId) markReset.current(result.userId);
         if (result.status === 'expired') queueResetScreen();
       } finally {

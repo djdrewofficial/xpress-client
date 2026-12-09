@@ -25,10 +25,50 @@ export function recoveryTemplateHref(tokenHash: string): string {
 const AUTH_HOST = 'xos.xpressdjs.com';
 const APP_SCHEME = 'xpressclient';
 
-const HASH_TYPES = ['signup', 'invite', 'magiclink', 'recovery', 'email_change', 'email'] as const;
+/* Token-hash types the app's own emails produce, per route. Magic links and
+   email-change links are never sent to the app, so a link of those types is
+   someone else's and is left alone. */
+const HASH_TYPES = ['signup', 'invite', 'recovery', 'email'] as const;
 type HashType = (typeof HASH_TYPES)[number];
 
 export type AuthPath = 'reset' | 'confirm' | 'set-password';
+
+const OTP_TYPES_BY_PATH: Record<AuthPath, readonly HashType[]> = {
+  reset: ['recovery'],
+  'set-password': ['recovery', 'invite'],
+  confirm: ['signup', 'email'],
+};
+
+export function otpTypeAllowed(path: AuthPath | null, type: string | null): type is HashType {
+  if (!path || !type) return false;
+  return (OTP_TYPES_BY_PATH[path] as readonly string[]).includes(type);
+}
+
+/** How long after this device asked for an auth email its link opens without a prompt. */
+export const AUTH_EMAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export function requestedRecently(at: number | null | undefined, now: number, windowMs = AUTH_EMAIL_WINDOW_MS): boolean {
+  if (typeof at !== 'number' || !Number.isFinite(at)) return false;
+  // A timestamp from the future (clock change) is not trusted.
+  if (at > now + 60_000) return false;
+  return now - at <= windowMs;
+}
+
+export type LinkConfirmation = {
+  /** A session is already on this device; verifying the link replaces it. */
+  replacesSession: boolean;
+  /** This device did not ask for an auth email recently. */
+  unrequested: boolean;
+  type: HashType;
+};
+
+export type ApplyAuthLinkOptions = {
+  /** Ask the person. Without it, a link that needs confirmation is declined. */
+  confirm?: (info: LinkConfirmation) => Promise<boolean>;
+  /** When this device last asked for a sign-up, confirmation, or reset email. */
+  requestedAt?: number | null;
+  now?: number;
+};
 
 export type AuthCredentials = {
   kind: 'credentials';
@@ -59,10 +99,6 @@ export type AuthExchange = {
 
 export function recoveryRedirectUrl(): string {
   return RECOVERY_REDIRECT_URL;
-}
-
-function isHashType(value: string): value is HashType {
-  return (HASH_TYPES as readonly string[]).includes(value);
 }
 
 function decodeParam(value: string): string {
@@ -158,8 +194,9 @@ export function classifyAuthUrl(input: string): AuthLink {
       type,
     };
   }
-  const otpType = isHashType(type ?? '') ? type : path === 'reset' ? 'recovery' : null;
-  if (params.token_hash && otpType && isHashType(otpType)) {
+  if (params.token_hash) {
+    const otpType = type ?? (path === 'reset' ? 'recovery' : null);
+    if (!otpTypeAllowed(path, otpType)) return { kind: 'none' };
     return {
       kind: 'credentials',
       path,
@@ -191,8 +228,17 @@ export function classifyAuthUrl(input: string): AuthLink {
  * Turn a classified link into a session outcome.
  * A recovery result is the only one that may open the new-password screen.
  * Expired and used links do not replace a session that is already on the device.
+ *
+ * A PKCE code only exchanges on the device that started the flow, so it needs
+ * no prompt. A token hash works on any device: when it would replace the
+ * current session, or this device did not ask for an email, the person
+ * confirms first.
  */
-export async function applyAuthLink(link: AuthLink, client: AuthExchange): Promise<AuthAdoptResult> {
+export async function applyAuthLink(
+  link: AuthLink,
+  client: AuthExchange,
+  opts: ApplyAuthLinkOptions = {},
+): Promise<AuthAdoptResult> {
   if (link.kind === 'none') return 'ignored';
   if (link.kind === 'failed') return 'expired';
   // Password recovery uses a token hash. Sign-in uses a PKCE code or an ID token.
@@ -205,8 +251,16 @@ export async function applyAuthLink(link: AuthLink, client: AuthExchange): Promi
       if (error || !data.session) return recovery ? 'expired' : 'ignored';
       return asRecovery(link.path, link.type, data.redirectType) ? 'recovery' : 'session';
     }
-    if (link.mode === 'otp' && link.tokenHash && link.type && isHashType(link.type)) {
-      const { data, error } = await client.verifyOtp({ token_hash: link.tokenHash, type: link.type });
+    if (link.mode === 'otp' && link.tokenHash && otpTypeAllowed(link.path, link.type)) {
+      const type = link.type;
+      const current = await client.getSession();
+      const replacesSession = !!current.data.session;
+      const unrequested = !requestedRecently(opts.requestedAt, opts.now ?? Date.now());
+      if (replacesSession || unrequested) {
+        const accepted = opts.confirm ? await opts.confirm({ replacesSession, unrequested, type }) : false;
+        if (!accepted) return 'ignored';
+      }
+      const { data, error } = await client.verifyOtp({ token_hash: link.tokenHash, type });
       if (error || !data.session) return recovery ? 'expired' : 'ignored';
       return link.type === 'recovery' || link.path === 'reset' ? 'recovery' : 'session';
     }

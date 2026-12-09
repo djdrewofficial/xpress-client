@@ -120,6 +120,11 @@ const phaseEn = {
   'joinEvent.retry': 'Try again',
   'joinEvent.retrying': 'Checking…',
 
+  'authLink.confirmTitle': 'Open this email link?',
+  'authLink.replaceBody': "You're already signed in on this phone. This link signs in the account it was emailed to, which may be a different account.",
+  'authLink.unrequestedBody': "This phone didn't ask for this email. Only continue if you requested it yourself.",
+  'authLink.continue': 'Continue',
+
   'welcome.hello': 'Welcome',
   'welcome.helloNames': 'Welcome, {{names}}',
   'welcome.langPrompt': 'English or Español?',
@@ -276,6 +281,11 @@ const phaseEs: Record<keyof typeof phaseEn, string> = {
   'joinEvent.loadFailed': 'No pudimos cargar tus eventos. Revisa tu conexión e inténtalo de nuevo.',
   'joinEvent.retry': 'Intentar de nuevo',
   'joinEvent.retrying': 'Comprobando…',
+
+  'authLink.confirmTitle': '¿Abrir este enlace del correo?',
+  'authLink.replaceBody': 'Ya tienes una sesión abierta en este teléfono. Este enlace inicia sesión con la cuenta a la que se envió el correo, que puede ser otra cuenta.',
+  'authLink.unrequestedBody': 'Este teléfono no pidió este correo. Continúa solo si lo pediste tú.',
+  'authLink.continue': 'Continuar',
 
   'welcome.hello': 'Bienvenidos',
   'welcome.helloNames': 'Bienvenidos, {{names}}',

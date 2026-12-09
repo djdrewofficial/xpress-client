@@ -1,3 +1,4 @@
+import { clearAuthEmailRequest, lastAuthEmailRequest } from '@/lib/authEmailRequests';
 import { stashPendingLink, tokenFromJoinUrl } from '@/lib/eventLinks';
 import {
   applyAuthLink,
@@ -5,6 +6,7 @@ import {
   sessionUserId,
   type AuthExchange,
   type AuthAdoptResult,
+  type LinkConfirmation,
 } from '@/lib/recoveryLink';
 import { supabase } from '@/lib/supabase';
 
@@ -28,13 +30,22 @@ const supabaseAuth: AuthExchange = {
  * one that opens the new-password screen, and only for the user id it established.
  * access_token fragments are ignored. They are not a sign-in path.
  */
-export async function adoptIncomingUrl(url: string, client: AuthExchange = supabaseAuth): Promise<AdoptOutcome> {
+export async function adoptIncomingUrl(
+  url: string,
+  confirm: (info: LinkConfirmation) => Promise<boolean>,
+  client: AuthExchange = supabaseAuth,
+): Promise<AdoptOutcome> {
   const joinToken = tokenFromJoinUrl(url);
   if (joinToken) {
     await stashPendingLink(joinToken);
     return { status: 'join', userId: null };
   }
-  const status = await applyAuthLink(classifyAuthUrl(url), client);
+  const link = classifyAuthUrl(url);
+  const status = await applyAuthLink(link, client, { confirm, requestedAt: await lastAuthEmailRequest() });
+  // One request opens one link without a prompt.
+  if ((status === 'session' || status === 'recovery') && link.kind === 'credentials' && link.mode === 'otp') {
+    await clearAuthEmailRequest();
+  }
   if (status !== 'recovery') return { status, userId: null };
   const current = await client.getSession();
   const userId = sessionUserId(current.data.session);
