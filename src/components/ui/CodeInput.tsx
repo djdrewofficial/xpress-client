@@ -5,7 +5,8 @@ import { Fonts, Type } from '@/lib/theme';
 import { useC } from './useC';
 
 /**
- * Six-digit code row. Boxes are 50×58, radius 12.
+ * Six-digit code row. Boxes are up to 50×58, radius 12; they shrink evenly
+ * (`flex: 1`, `maxWidth: 50`) so the row fits the parent on narrow phones.
  * Empty: `line` stroke. Filled: `accent` stroke. Active empty box shows a caret.
  * Error: every box uses `danger`, and `error` renders underneath in `redInk`.
  * Non-digits are stripped. Disabled is not a separate visual — pass `editable={false}` by ignoring changes if needed.
@@ -30,7 +31,7 @@ export function CodeInput({
   const active = Math.min(digits.length, length - 1);
 
   return (
-    <View>
+    <View style={styles.wrap}>
       <Pressable onPress={() => ref.current?.focus()} style={styles.row} accessibilityRole="none">
         {Array.from({ length }, (_, i) => {
           const char = digits[i] ?? '';
@@ -65,9 +66,15 @@ export function CodeInput({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 8, justifyContent: 'space-between' },
+  wrap: { alignSelf: 'stretch' },
+  // Full parent width so boxes can shrink; leftover space stays at the end (not
+  // stretched between boxes) once each hits maxWidth 50.
+  row: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
   box: {
-    width: 50,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    maxWidth: 50,
     height: 58,
     borderRadius: 12,
     borderWidth: 1.5,
