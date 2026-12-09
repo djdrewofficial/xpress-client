@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button, CodeInput, useC } from '@/components/ui';
 import { retryAfterStaffMfa } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { clearStaffMfaRequired, subscribeStaffMfaRequired } from '@/lib/staffMfaRequired';
+import { resetStaffMfaGate, subscribeStaffMfaRequired } from '@/lib/staffMfaRequired';
 import {
   beginStaffPhoneChallenge,
   loadStaffMfaCapability,
   sendStaffEmailMfaCode,
   type StaffMfaCapability,
   type StaffMfaFactor,
+  type StaffMfaVerifyResult,
   verifyStaffEmailMfaCode,
   verifyStaffPhone,
   verifyStaffTotp,
@@ -32,7 +33,7 @@ export function StaffMfaRequiredHost({
   forceCapability?: StaffMfaCapability | null;
 } = {}) {
   const c = useC();
-  const { t } = useT();
+  const { t, locale } = useT();
   const [required, setRequired] = useState(false);
   const [capability, setCapability] = useState<StaffMfaCapability | null>(forceCapability ?? null);
   const [loadingCaps, setLoadingCaps] = useState(false);
@@ -43,7 +44,24 @@ export function StaffMfaRequiredHost({
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => subscribeStaffMfaRequired(setRequired), []);
+  useEffect(() => {
+    if (forceVisible) return subscribeStaffMfaRequired(setRequired);
+    // This host lives in the signed-in layout, so mount/unmount bracket one
+    // signed-in person. A gate (or blocked call) left from the last login must
+    // not show for whoever signs in next, couples included.
+    resetStaffMfaGate();
+    const unsubscribe = subscribeStaffMfaRequired(setRequired);
+    return () => {
+      unsubscribe();
+      resetStaffMfaGate();
+    };
+  }, [forceVisible]);
+
+  const failureText = useCallback(
+    (result: Extract<StaffMfaVerifyResult, { ok: false }>) =>
+      locale === 'en' && result.detail ? result.detail : t(result.error),
+    [locale, t],
+  );
 
   const visible = forceVisible || required;
 
@@ -104,7 +122,7 @@ export function StaffMfaRequiredHost({
         if (cancelled) return;
         setBusy(false);
         if (!started.ok) {
-          setError(started.error);
+          setError(failureText(started));
           return;
         }
         setPhoneChallengeId(started.challengeId ?? null);
@@ -116,7 +134,7 @@ export function StaffMfaRequiredHost({
         if (cancelled) return;
         setBusy(false);
         if (!sent.ok) {
-          setError(sent.error);
+          setError(failureText(sent));
           return;
         }
         setInfo(t('staffMfa.sentEmail', { email: capability?.emailHint ?? t('staffMfa.yourEmail') }));
@@ -127,13 +145,13 @@ export function StaffMfaRequiredHost({
     return () => {
       cancelled = true;
     };
-  }, [visible, factor, capability?.phoneFactorId, capability?.emailHint, forceCapability, t]);
+  }, [visible, factor, capability?.phoneFactorId, capability?.emailHint, forceCapability, t, failureText]);
 
   if (!visible) return null;
 
   const onDismiss = () => {
     if (busy) return;
-    clearStaffMfaRequired();
+    resetStaffMfaGate();
     resetForm();
   };
 
@@ -142,7 +160,10 @@ export function StaffMfaRequiredHost({
     resetForm();
     if (result === 'still_required') {
       setError(t('staffMfa.stillRequired'));
+      return;
     }
+    // The screen that hit the gate already showed its call as failed.
+    Alert.alert(t('staffMfa.verifiedTitle'), t('staffMfa.verifiedRetry'));
   };
 
   const onVerify = async () => {
@@ -164,7 +185,7 @@ export function StaffMfaRequiredHost({
     }
     if (!result.ok) {
       setBusy(false);
-      setError(result.error);
+      setError(failureText(result));
       return;
     }
     await afterVerified();
@@ -179,7 +200,7 @@ export function StaffMfaRequiredHost({
       const started = await beginStaffPhoneChallenge(capability.phoneFactorId);
       setBusy(false);
       if (!started.ok) {
-        setError(started.error);
+        setError(failureText(started));
         return;
       }
       setPhoneChallengeId(started.challengeId ?? null);
@@ -191,7 +212,7 @@ export function StaffMfaRequiredHost({
       const sent = await sendStaffEmailMfaCode();
       setBusy(false);
       if (!sent.ok) {
-        setError(sent.error);
+        setError(failureText(sent));
         return;
       }
       setCode('');

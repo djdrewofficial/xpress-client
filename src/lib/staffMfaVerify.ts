@@ -1,4 +1,5 @@
 import { apiBase, authorizedFetch } from '@/lib/api';
+import type { TranslationKey } from '@/lib/i18n';
 import { asRecord } from '@/lib/mobileJson';
 import {
   isSixDigitCode,
@@ -22,17 +23,26 @@ export type StaffMfaCapability = {
   emailHint: string | null;
 };
 
-export type StaffMfaVerifyResult = { ok: true } | { ok: false; error: string };
+/** `error` is app copy; `detail` is the English server / GoTrue message, shown
+    only when the app is in English. */
+export type StaffMfaVerifyResult = { ok: true } | { ok: false; error: TranslationKey; detail?: string };
+
+function failure(error: TranslationKey, detail?: unknown): { ok: false; error: TranslationKey; detail?: string } {
+  return typeof detail === 'string' && detail ? { ok: false, error, detail } : { ok: false, error };
+}
 
 /** Probe which factors can verify the *app* session (not the browser). */
 export async function loadStaffMfaCapability(): Promise<StaffMfaCapability> {
-  const [{ data: factors }, { data: sessionData }] = await Promise.all([
+  const [{ data: factors }, { data: userData }, { data: sessionData }] = await Promise.all([
     supabase.auth.mfa.listFactors(),
+    // Fresh from GoTrue: email codes enrolled on the web after this session's
+    // JWT was issued aren't in the cached session user's app_metadata.
+    supabase.auth.getUser().catch(() => ({ data: { user: null } })),
     supabase.auth.getSession(),
   ]);
   const totp = factors?.totp?.find((f) => f.status === 'verified') ?? null;
   const phone = factors?.phone?.find((f) => f.status === 'verified') ?? null;
-  const user = sessionData.session?.user;
+  const user = userData?.user ?? sessionData.session?.user;
   const emailEnrolled = user?.app_metadata?.email_mfa === true;
   return {
     factor: pickStaffMfaFactor({
@@ -49,19 +59,17 @@ export async function loadStaffMfaCapability(): Promise<StaffMfaCapability> {
 
 /** Raise the app session to aal2 with the enrolled TOTP factor, then refresh. */
 export async function verifyStaffTotp(code: string, factorId?: string | null): Promise<StaffMfaVerifyResult> {
-  if (!isSixDigitCode(code)) return { ok: false, error: 'Enter the 6-digit authenticator code.' };
+  if (!isSixDigitCode(code)) return failure('staffMfa.enterSixDigits');
   const id = factorId ?? (await loadStaffMfaCapability()).totpFactorId;
-  if (!id) return { ok: false, error: 'No authenticator is enrolled on this account.' };
+  if (!id) return failure('staffMfa.noAuthenticator');
   const { data: challenge, error: challengeErr } = await supabase.auth.mfa.challenge({ factorId: id });
-  if (challengeErr || !challenge) {
-    return { ok: false, error: challengeErr?.message ?? 'Could not start authenticator verification.' };
-  }
+  if (challengeErr || !challenge) return failure('staffMfa.challengeFailed', challengeErr?.message);
   const { error: verifyErr } = await supabase.auth.mfa.verify({
     factorId: id,
     challengeId: challenge.id,
     code: code.trim(),
   });
-  if (verifyErr) return { ok: false, error: verifyErr.message };
+  if (verifyErr) return failure('staffMfa.codeRejected', verifyErr.message);
   await supabase.auth.refreshSession();
   return { ok: true };
 }
@@ -69,7 +77,7 @@ export async function verifyStaffTotp(code: string, factorId?: string | null): P
 /** Start an SMS challenge for an enrolled phone factor. Returns challenge id. */
 export async function beginStaffPhoneChallenge(factorId: string): Promise<StaffMfaVerifyResult & { challengeId?: string }> {
   const { data, error } = await supabase.auth.mfa.challenge({ factorId, channel: 'sms' });
-  if (error || !data) return { ok: false, error: error?.message ?? 'Could not text a code.' };
+  if (error || !data) return failure('staffMfa.sendFailed', error?.message);
   return { ok: true, challengeId: data.id };
 }
 
@@ -79,13 +87,13 @@ export async function verifyStaffPhone(
   factorId: string,
   challengeId: string,
 ): Promise<StaffMfaVerifyResult> {
-  if (!isSixDigitCode(code)) return { ok: false, error: 'Enter the 6-digit code from the text message.' };
+  if (!isSixDigitCode(code)) return failure('staffMfa.enterSixDigits');
   const { error } = await supabase.auth.mfa.verify({
     factorId,
     challengeId,
     code: code.trim(),
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return failure('staffMfa.codeRejected', error.message);
   await supabase.auth.refreshSession();
   return { ok: true };
 }
@@ -96,31 +104,35 @@ export async function verifyStaffPhone(
  */
 export async function sendStaffEmailMfaCode(): Promise<StaffMfaVerifyResult> {
   const base = apiBase();
-  if (!base) return { ok: false, error: 'App is not configured.' };
-  const res = await authorizedFetch(`${base}/api/mobile/mfa/email`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'send' }),
-  });
-  const json = asRecord(await res.json().catch(() => ({})));
-  if (!res.ok || json.ok === false) {
-    return { ok: false, error: typeof json.error === 'string' ? json.error : 'Could not send a verification email.' };
+  if (!base) return failure('staffMfa.sendFailed');
+  try {
+    const res = await authorizedFetch(`${base}/api/mobile/mfa/email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'send' }),
+    });
+    const json = asRecord(await res.json().catch(() => ({})));
+    if (!res.ok || json.ok === false) return failure('staffMfa.sendFailed', json.error);
+    return { ok: true };
+  } catch {
+    return failure('staffMfa.sendFailed');
   }
-  return { ok: true };
 }
 
 export async function verifyStaffEmailMfaCode(code: string): Promise<StaffMfaVerifyResult> {
-  if (!isSixDigitCode(code)) return { ok: false, error: 'Enter the 6-digit code from the email.' };
+  if (!isSixDigitCode(code)) return failure('staffMfa.enterSixDigits');
   const base = apiBase();
-  if (!base) return { ok: false, error: 'App is not configured.' };
-  const res = await authorizedFetch(`${base}/api/mobile/mfa/email`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'verify', code: code.trim() }),
-  });
-  const json = asRecord(await res.json().catch(() => ({})));
-  if (!res.ok || json.ok === false) {
-    return { ok: false, error: typeof json.error === 'string' ? json.error : 'That code did not work.' };
+  if (!base) return failure('staffMfa.codeRejected');
+  try {
+    const res = await authorizedFetch(`${base}/api/mobile/mfa/email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'verify', code: code.trim() }),
+    });
+    const json = asRecord(await res.json().catch(() => ({})));
+    if (!res.ok || json.ok === false) return failure('staffMfa.codeRejected', json.error);
+    return { ok: true };
+  } catch {
+    return failure('staffMfa.codeRejected');
   }
-  return { ok: true };
 }

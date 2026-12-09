@@ -7,11 +7,12 @@ const root = path.join(import.meta.dirname, '..');
 
 test('authorizedFetch short-circuits mfa_required before a session refresh', () => {
   const source = fs.readFileSync(path.join(root, 'lib', 'api.ts'), 'utf8');
-  assert.match(source, /detectMfaRequiredResponse/);
-  assert.match(source, /notifyStaffMfaRequired/);
-  assert.match(source, /rememberMfaBlockedRequest/);
-  assert.match(source, /retryAfterStaffMfa/);
-  assert.match(source, /mfa_required/);
+  // The MFA check runs on the first response, before the 401 refresh branch.
+  const gate = source.indexOf('noteMfaBlockedResponse(url, init, first)');
+  const refresh = source.indexOf('refreshAfterUnauthorized();', gate);
+  assert.ok(gate > 0 && refresh > gate);
+  assert.match(source, /replayMfaBlockedRequest\(authorizedFetch\)/);
+  assert.doesNotMatch(source.slice(gate, refresh), /signOut/);
 });
 
 test('the signed-in layout mounts StaffMfaRequiredHost', () => {
@@ -30,11 +31,27 @@ test('host verifies the app session and does not open browser two-factor', () =>
   assert.doesNotMatch(source, /openXos/);
 });
 
+test('host drops the gate on mount, unmount and dismiss so it never carries to the next login', () => {
+  const source = fs.readFileSync(path.join(root, 'components', 'StaffMfaRequiredHost.tsx'), 'utf8');
+  assert.ok((source.match(/resetStaffMfaGate\(\)/g) ?? []).length >= 3);
+  assert.doesNotMatch(source, /clearStaffMfaRequired/);
+  assert.doesNotMatch(source, /signOut/);
+});
+
+test('staff MFA code never logs tokens or codes', () => {
+  for (const file of ['lib/staffMfaRequired.ts', 'lib/staffMfaVerify.ts', 'components/StaffMfaRequiredHost.tsx', 'app/dev/mfa-required.tsx']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(root, file), 'utf8'), /console\./, file);
+  }
+});
+
 test('dev preview is gated and not auto-navigated', () => {
   const source = fs.readFileSync(path.join(root, 'app', 'dev', 'mfa-required.tsx'), 'utf8');
   assert.match(source, /forceVisible/);
   assert.match(source, /forceCapability/);
   assert.match(source, /if \(!__DEV__\) return <Redirect/);
+  // setLocale persists; it must not run from a release deep link.
+  assert.match(source, /if \(__DEV__\) setLocale\(/);
+  assert.doesNotMatch(source, /useDevLocale/);
   assert.doesNotMatch(source, /router\.(push|replace).*mfa-required/);
 });
 

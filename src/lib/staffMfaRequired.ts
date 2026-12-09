@@ -71,6 +71,14 @@ export function peekMfaBlockedRequest(): PendingRequest | null {
   return pending;
 }
 
+/** Only reads are replayed after verify. The original caller has already shown
+    a blocked mutation as failed, so replaying it would land a change the screen
+    doesn't know about (and a second tap would duplicate it). */
+export function isReplayableRequest(init: RequestInit = {}): boolean {
+  const method = (init.method ?? 'GET').toUpperCase();
+  return method === 'GET' || method === 'HEAD';
+}
+
 /** Mark that XOS rejected a staff mobile call for MFA. Does not sign out. */
 export function notifyStaffMfaRequired(): void {
   setRequired(true);
@@ -79,6 +87,61 @@ export function notifyStaffMfaRequired(): void {
 /** Clear after a successful verify (or dismiss). Does not loop requests. */
 export function clearStaffMfaRequired(): void {
   setRequired(false);
+}
+
+/** Dismiss, sign-out, or account switch: drop the gate and the blocked call so
+    nothing carries over to the next person signed in on this device. */
+export function resetStaffMfaGate(): void {
+  pending = null;
+  setRequired(false);
+}
+
+export type StaffMfaRetryResult = 'ok' | 'still_required' | 'no_pending' | 'not_replayed';
+
+const RETRY_TIMEOUT_MS = 12000;
+
+/** After a successful verify: re-issue a blocked read once to confirm XOS now
+    accepts this session, then clear the gate. Blocked mutations are not replayed
+    ('not_replayed') — the person repeats the action. The gate stays up while the
+    probe runs so the prompt doesn't close and reopen (which would auto-send a
+    fresh email / SMS code). `fetcher` is authorizedFetch, which reads the
+    current (now aal2 / refreshed) token on every call. */
+export async function replayMfaBlockedRequest(
+  fetcher: (url: string, init: RequestInit) => Promise<Response>,
+  timeoutMs = RETRY_TIMEOUT_MS,
+): Promise<StaffMfaRetryResult> {
+  const blocked = takeMfaBlockedRequest();
+  if (!blocked) {
+    clearStaffMfaRequired();
+    return 'no_pending';
+  }
+  if (!isReplayableRequest(blocked.init)) {
+    clearStaffMfaRequired();
+    return 'not_replayed';
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetcher(blocked.url, { ...blocked.init, signal: controller.signal });
+    if (await detectMfaRequiredResponse(res)) return 'still_required';
+  } catch {
+    // Network failure or timeout after a successful verify: don't trap the prompt.
+  } finally {
+    clearTimeout(timer);
+  }
+  clearStaffMfaRequired();
+  return 'ok';
+}
+
+/** authorizedFetch hook: on mfa_required, remember the call and raise the gate
+    (idempotent, so simultaneous 403s show one prompt; last blocked call wins).
+    Returns true when the response was the MFA gate. No refresh, no sign-out. */
+export async function noteMfaBlockedResponse(url: string, init: RequestInit, res: Response): Promise<boolean> {
+  if (!(await detectMfaRequiredResponse(res))) return false;
+  // Never replace the blocked staff call with the MFA email challenge itself.
+  if (!url.includes('/api/mobile/mfa/')) rememberMfaBlockedRequest(url, init);
+  notifyStaffMfaRequired();
+  return true;
 }
 
 /** Peek a Response body for mfa_required without consuming the caller's body. */

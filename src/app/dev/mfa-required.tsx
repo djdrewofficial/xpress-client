@@ -5,7 +5,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { StaffMfaRequiredHost } from '@/components/StaffMfaRequiredHost';
 import { ThemeSchemeOverride, useC } from '@/components/ui';
-import { useDevLocale } from '@/lib/devLocale';
 import { useT } from '@/lib/i18n';
 import type { StaffMfaCapability } from '@/lib/staffMfaVerify';
 import { Fonts, Type } from '@/lib/theme';
@@ -31,7 +30,6 @@ const OFFICE_FIXTURE: StaffMfaCapability = {
  * Open /dev/mfa-required?frame=light|dark|light-es|dark-es|office|office-es
  */
 export default function MfaRequiredPreview() {
-  useDevLocale();
   const params = useLocalSearchParams<{ frame?: string }>();
   const frame = typeof params.frame === 'string' ? params.frame : 'light';
   const spanish = frame.endsWith('-es');
@@ -40,7 +38,8 @@ export default function MfaRequiredPreview() {
   const { setLocale } = useT();
 
   useLayoutEffect(() => {
-    setLocale(spanish ? 'es' : 'en');
+    // setLocale persists to the profile; a release deep link must not change it.
+    if (__DEV__) setLocale(spanish ? 'es' : 'en');
   }, [spanish, setLocale]);
 
   if (!__DEV__) return <Redirect href="/login" />;
