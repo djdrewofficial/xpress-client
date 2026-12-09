@@ -36,6 +36,18 @@ test('PushRegistration focuses the push eventId, queues cold taps, and clears la
   assert.doesNotMatch(source, /`\?eventId=\$\{encodeURIComponent\(eventIdRef/);
 });
 
+test('a tap queued while events load is replayed past the dedupe check', () => {
+  const source = fs.readFileSync(
+    path.join(import.meta.dirname, '..', 'components', 'notifications', 'PushRegistration.tsx'),
+    'utf8',
+  );
+  const flush = source.slice(source.indexOf('const flushPending'), source.indexOf('let responseSub'));
+  assert.match(flush, /routePushData\(pending\.data, pending\.responseId\)/);
+  assert.doesNotMatch(flush, /openFromPushData/);
+  const route = source.slice(source.indexOf('const routePushData'), source.indexOf('const openFromUrl'));
+  assert.doesNotMatch(route, /pushTapAlreadyHandled/);
+});
+
 test('sign-out clears a pending join link and Google sign-in', () => {
   const auth = fs.readFileSync(path.join(import.meta.dirname, 'auth.tsx'), 'utf8');
   assert.match(auth, /clearPendingLink/);

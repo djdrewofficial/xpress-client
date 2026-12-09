@@ -119,7 +119,11 @@ export function PushRegistration() {
     ) => {
       if (await pushTapAlreadyHandled(responseId)) return;
       if (responseId) await markPushTapHandled(responseId);
+      await routePushData(data, responseId);
+    };
 
+    // A queued tap was already marked handled, so replays come straight here.
+    const routePushData = async (data: Record<string, unknown> | undefined, responseId: string | null) => {
       if (eventLoadingRef.current) {
         pendingRef.current = { source: 'push', data: data ?? {}, responseId };
         return;
@@ -180,7 +184,7 @@ export function PushRegistration() {
       if (!pending || eventLoadingRef.current) return;
       pendingRef.current = null;
       if (pending.source === 'push') {
-        void openFromPushData(pending.data, pending.responseId);
+        void routePushData(pending.data, pending.responseId);
       } else {
         handledUrls.current.delete(pending.url);
         void openFromUrl(pending.url);
