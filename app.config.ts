@@ -44,6 +44,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins: [
       ...(config.plugins ?? []),
       ['@react-native-google-signin/google-signin', { iosUrlScheme: googleIosUrlScheme() }],
+      './plugins/withStripAudioServices',
     ],
   };
 };

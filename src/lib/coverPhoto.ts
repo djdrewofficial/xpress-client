@@ -1,5 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { apiBase, authorizedFetch } from '@/lib/api';
+import { needsMediaLibraryPermissionRequest } from '@/lib/mediaLibraryAccess';
 
 /* Couple-uploaded event header photo. Picks from the library, then POSTs it to
    the XOS mobile API (which verifies access and stores it via the admin client —
@@ -7,8 +8,10 @@ import { apiBase, authorizedFetch } from '@/lib/api';
 
 /** Open the photo library and return the chosen asset (or null if cancelled). */
 export async function pickCoverImage(): Promise<ImagePicker.ImagePickerAsset | null> {
-  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!perm.granted) throw new Error('Photo access is needed to choose a header photo.');
+  if (needsMediaLibraryPermissionRequest()) {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) throw new Error('Photo access is needed to choose a header photo.');
+  }
   const res = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsEditing: true,

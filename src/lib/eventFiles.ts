@@ -1,6 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { apiBase, authorizedFetch } from '@/lib/api';
+import { needsMediaLibraryPermissionRequest } from '@/lib/mediaLibraryAccess';
 
 /* Couple-uploaded "official timeline from the planner". Picks a PDF/image and
    uploads it to the event's private files via the XOS mobile endpoint. */
@@ -29,8 +30,10 @@ export async function pickAndUploadPlannerTimeline(eventId: string, source: Plan
   let file: { uri: string; name: string; type: string } | null = null;
 
   if (source === 'gallery') {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) throw new Error('Photo access is needed to pick from your library. You can enable it in Settings.');
+    if (needsMediaLibraryPermissionRequest()) {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) throw new Error('Photo access is needed to pick from your library. You can enable it in Settings.');
+    }
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
     if (res.canceled || !res.assets?.length) return null;
     const a = res.assets[0];
