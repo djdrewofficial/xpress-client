@@ -1,42 +1,216 @@
-import { useEffect, useState } from 'react';
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Button, useC } from '@/components/ui';
-import { apiBase } from '@/lib/api';
+import { Button, CodeInput, useC } from '@/components/ui';
+import { retryAfterStaffMfa } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { clearStaffMfaRequired, subscribeStaffMfaRequired } from '@/lib/staffMfaRequired';
 import {
-  clearStaffMfaRequired,
-  staffMfaWebUrl,
-  subscribeStaffMfaRequired,
-} from '@/lib/staffMfaRequired';
+  beginStaffPhoneChallenge,
+  loadStaffMfaCapability,
+  sendStaffEmailMfaCode,
+  type StaffMfaCapability,
+  type StaffMfaFactor,
+  verifyStaffEmailMfaCode,
+  verifyStaffPhone,
+  verifyStaffTotp,
+} from '@/lib/staffMfaVerify';
 import { Fonts, Radius, Space, Type } from '@/lib/theme';
 
 /**
  * Global prompt when XOS returns `code: "mfa_required"` on a staff
- * `/api/mobile/*` call. Opens XOS `/2fa` in the browser; does not sign out.
- * Couples never receive that code from XOS, so no accountType gate is needed.
+ * `/api/mobile/*` call. Verifies the *app* Bearer session in-place (TOTP / SMS
+ * → aal2, or email via POST /api/mobile/mfa/email → staff_mfa_sessions).
+ * Does not open the browser two-factor page (that would verify a different session).
  */
-export function StaffMfaRequiredHost({ forceVisible = false }: { forceVisible?: boolean } = {}) {
+export function StaffMfaRequiredHost({
+  forceVisible = false,
+  forceCapability,
+}: {
+  forceVisible?: boolean;
+  /** Dev stills / tests — skip the live factor probe. */
+  forceCapability?: StaffMfaCapability | null;
+} = {}) {
   const c = useC();
   const { t } = useT();
   const [required, setRequired] = useState(false);
+  const [capability, setCapability] = useState<StaffMfaCapability | null>(forceCapability ?? null);
+  const [loadingCaps, setLoadingCaps] = useState(false);
+  const [factor, setFactor] = useState<StaffMfaFactor | null>(null);
+  const [code, setCode] = useState('');
+  const [phoneChallengeId, setPhoneChallengeId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => subscribeStaffMfaRequired(setRequired), []);
 
   const visible = forceVisible || required;
+
+  const resetForm = useCallback(() => {
+    setCode('');
+    setError(null);
+    setInfo(null);
+    setPhoneChallengeId(null);
+    setBusy(false);
+  }, []);
+
+  useEffect(() => {
+    if (!visible) {
+      resetForm();
+      if (!forceCapability) setCapability(null);
+      return;
+    }
+    if (forceCapability) {
+      setCapability(forceCapability);
+      setFactor(forceCapability.factor);
+      return;
+    }
+    let cancelled = false;
+    setLoadingCaps(true);
+    loadStaffMfaCapability()
+      .then((caps) => {
+        if (cancelled) return;
+        setCapability(caps);
+        setFactor(caps.factor);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCapability({
+          factor: null,
+          totpFactorId: null,
+          phoneFactorId: null,
+          emailEnrolled: false,
+          emailHint: null,
+        });
+        setFactor(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCaps(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, forceCapability, resetForm]);
+
+  useEffect(() => {
+    if (!visible || !factor || factor === 'totp' || forceCapability) return;
+    let cancelled = false;
+    (async () => {
+      setBusy(true);
+      setError(null);
+      if (factor === 'phone' && capability?.phoneFactorId) {
+        const started = await beginStaffPhoneChallenge(capability.phoneFactorId);
+        if (cancelled) return;
+        setBusy(false);
+        if (!started.ok) {
+          setError(started.error);
+          return;
+        }
+        setPhoneChallengeId(started.challengeId ?? null);
+        setInfo(t('staffMfa.sentPhone'));
+        return;
+      }
+      if (factor === 'email') {
+        const sent = await sendStaffEmailMfaCode();
+        if (cancelled) return;
+        setBusy(false);
+        if (!sent.ok) {
+          setError(sent.error);
+          return;
+        }
+        setInfo(t('staffMfa.sentEmail', { email: capability?.emailHint ?? t('staffMfa.yourEmail') }));
+        return;
+      }
+      setBusy(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, factor, capability?.phoneFactorId, capability?.emailHint, forceCapability, t]);
+
   if (!visible) return null;
 
-  const openXos = () => {
-    const url = staffMfaWebUrl(apiBase());
-    if (url) Linking.openURL(url).catch(() => {});
+  const onDismiss = () => {
+    if (busy) return;
+    clearStaffMfaRequired();
+    resetForm();
   };
 
-  const onRetry = () => {
-    clearStaffMfaRequired();
+  const afterVerified = async () => {
+    const result = await retryAfterStaffMfa();
+    resetForm();
+    if (result === 'still_required') {
+      setError(t('staffMfa.stillRequired'));
+    }
   };
+
+  const onVerify = async () => {
+    if (!factor || busy) return;
+    setBusy(true);
+    setError(null);
+    let result;
+    if (factor === 'totp') {
+      result = await verifyStaffTotp(code, capability?.totpFactorId);
+    } else if (factor === 'phone') {
+      if (!capability?.phoneFactorId || !phoneChallengeId) {
+        setBusy(false);
+        setError(t('staffMfa.resendFirst'));
+        return;
+      }
+      result = await verifyStaffPhone(code, capability.phoneFactorId, phoneChallengeId);
+    } else {
+      result = await verifyStaffEmailMfaCode(code);
+    }
+    if (!result.ok) {
+      setBusy(false);
+      setError(result.error);
+      return;
+    }
+    await afterVerified();
+    setBusy(false);
+  };
+
+  const onResend = async () => {
+    if (!factor || factor === 'totp' || busy) return;
+    setBusy(true);
+    setError(null);
+    if (factor === 'phone' && capability?.phoneFactorId) {
+      const started = await beginStaffPhoneChallenge(capability.phoneFactorId);
+      setBusy(false);
+      if (!started.ok) {
+        setError(started.error);
+        return;
+      }
+      setPhoneChallengeId(started.challengeId ?? null);
+      setCode('');
+      setInfo(t('staffMfa.sentPhone'));
+      return;
+    }
+    if (factor === 'email') {
+      const sent = await sendStaffEmailMfaCode();
+      setBusy(false);
+      if (!sent.ok) {
+        setError(sent.error);
+        return;
+      }
+      setCode('');
+      setInfo(t('staffMfa.sentEmail', { email: capability?.emailHint ?? t('staffMfa.yourEmail') }));
+    }
+  };
+
+  const noFactor = !loadingCaps && capability && !capability.factor;
+  const bodyKey =
+    factor === 'totp'
+      ? 'staffMfa.bodyTotp'
+      : factor === 'phone'
+        ? 'staffMfa.bodyPhone'
+        : factor === 'email'
+          ? 'staffMfa.bodyEmail'
+          : 'staffMfa.bodyOffice';
 
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onRetry}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onDismiss}>
       <View style={styles.backdrop} accessibilityViewIsModal>
         <View
           style={[styles.card, { backgroundColor: c.surface, borderColor: c.line }]}
@@ -44,14 +218,33 @@ export function StaffMfaRequiredHost({ forceVisible = false }: { forceVisible?: 
           <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
             {t('staffMfa.title')}
           </Text>
-          <Text style={[styles.body, { color: c.ink2 }]}>{t('staffMfa.body')}</Text>
-          <Button label={t('staffMfa.openXos')} onPress={openXos} arrow />
-          <Pressable
-            onPress={onRetry}
-            accessibilityRole="button"
-            hitSlop={10}
-            style={styles.retry}>
-            <Text style={[Type.label, { color: c.accent }]}>{t('staffMfa.retry')}</Text>
+          <Text style={[styles.body, { color: c.ink2 }]}>{t(bodyKey)}</Text>
+
+          {loadingCaps ? (
+            <ActivityIndicator color={c.accent} />
+          ) : noFactor ? (
+            <Text style={[styles.body, { color: c.ink2 }]}>{t('staffMfa.officeHelp')}</Text>
+          ) : (
+            <>
+              {info ? <Text style={[Type.footnote, { color: c.ink3 }]}>{info}</Text> : null}
+              <CodeInput value={code} onChange={setCode} error={error} autoFocus />
+              <Button
+                label={busy ? t('staffMfa.verifying') : t('staffMfa.verify')}
+                onPress={() => {
+                  void onVerify();
+                }}
+                disabled={busy || code.replace(/\D/g, '').length < 6}
+              />
+              {factor === 'email' || factor === 'phone' ? (
+                <Pressable onPress={() => void onResend()} disabled={busy} hitSlop={10} style={styles.retry}>
+                  <Text style={[Type.label, { color: c.accent }]}>{t('staffMfa.resend')}</Text>
+                </Pressable>
+              ) : null}
+            </>
+          )}
+
+          <Pressable onPress={onDismiss} accessibilityRole="button" hitSlop={10} style={styles.retry}>
+            <Text style={[Type.label, { color: c.ink3 }]}>{t('staffMfa.dismiss')}</Text>
           </Pressable>
         </View>
       </View>

@@ -7,11 +7,28 @@ import { StaffMfaRequiredHost } from '@/components/StaffMfaRequiredHost';
 import { ThemeSchemeOverride, useC } from '@/components/ui';
 import { useDevLocale } from '@/lib/devLocale';
 import { useT } from '@/lib/i18n';
+import type { StaffMfaCapability } from '@/lib/staffMfaVerify';
 import { Fonts, Type } from '@/lib/theme';
+
+const TOTP_FIXTURE: StaffMfaCapability = {
+  factor: 'totp',
+  totpFactorId: 'dev-totp',
+  phoneFactorId: null,
+  emailEnrolled: false,
+  emailHint: null,
+};
+
+const OFFICE_FIXTURE: StaffMfaCapability = {
+  factor: null,
+  totpFactorId: null,
+  phoneFactorId: null,
+  emailEnrolled: false,
+  emailHint: null,
+};
 
 /**
  * Dev-only still of the staff MFA required prompt. Not linked from the app.
- * Open /dev/mfa-required?frame=light|dark|light-es|dark-es
+ * Open /dev/mfa-required?frame=light|dark|light-es|dark-es|office|office-es
  */
 export default function MfaRequiredPreview() {
   useDevLocale();
@@ -19,6 +36,7 @@ export default function MfaRequiredPreview() {
   const frame = typeof params.frame === 'string' ? params.frame : 'light';
   const spanish = frame.endsWith('-es');
   const dark = frame.startsWith('dark');
+  const office = frame.startsWith('office');
   const { setLocale } = useT();
 
   useLayoutEffect(() => {
@@ -30,13 +48,13 @@ export default function MfaRequiredPreview() {
   return (
     <SafeAreaProvider>
       <ThemeSchemeOverride scheme={dark ? 'dark' : 'light'}>
-        <Preview />
+        <Preview office={office} />
       </ThemeSchemeOverride>
     </SafeAreaProvider>
   );
 }
 
-function Preview() {
+function Preview({ office }: { office: boolean }) {
   const c = useC();
   const { t } = useT();
   return (
@@ -46,7 +64,7 @@ function Preview() {
         {t('staff.title')}
       </Text>
       <Text style={[Type.body, { color: c.ink2 }]}>{t('staff.upcomingBody')}</Text>
-      <StaffMfaRequiredHost forceVisible />
+      <StaffMfaRequiredHost forceVisible forceCapability={office ? OFFICE_FIXTURE : TOTP_FIXTURE} />
     </View>
   );
 }

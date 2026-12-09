@@ -7,9 +7,11 @@ import {
   isMfaRequiredPayload,
   isMfaRequiredResponse,
   notifyStaffMfaRequired,
+  peekMfaBlockedRequest,
+  rememberMfaBlockedRequest,
   staffMfaIsRequired,
-  staffMfaWebUrl,
   subscribeStaffMfaRequired,
+  takeMfaBlockedRequest,
 } from './staffMfaRequired.ts';
 
 test('detects XOS mfa_required payload by code only', () => {
@@ -30,14 +32,6 @@ test('only 401/403 with the code count as MFA required', () => {
   assert.equal(isMfaRequiredResponse(200, body), false);
 });
 
-test('builds a safe XOS /2fa URL from the API base', () => {
-  assert.equal(staffMfaWebUrl('https://xos.xpressdjs.com'), 'https://xos.xpressdjs.com/2fa');
-  assert.equal(staffMfaWebUrl('https://xos.xpressdjs.com/'), 'https://xos.xpressdjs.com/2fa');
-  assert.equal(staffMfaWebUrl(null), null);
-  assert.equal(staffMfaWebUrl(''), null);
-  assert.equal(staffMfaWebUrl('javascript:alert(1)'), null);
-});
-
 test('notify and clear update subscribers without signing anyone out', () => {
   clearStaffMfaRequired();
   const seen: boolean[] = [];
@@ -54,4 +48,20 @@ test('notify and clear update subscribers without signing anyone out', () => {
   assert.equal(staffMfaIsRequired(), false);
   assert.deepEqual(seen, [false, true, false]);
   unsub();
+});
+
+test('remembers one blocked request for a single post-verify retry', () => {
+  takeMfaBlockedRequest();
+  rememberMfaBlockedRequest('https://xos.example/api/mobile/planning/songs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'add' }),
+    signal: AbortSignal.timeout(1),
+  });
+  const peeked = peekMfaBlockedRequest();
+  assert.equal(peeked?.url, 'https://xos.example/api/mobile/planning/songs');
+  assert.equal((peeked?.init as { signal?: unknown }).signal, undefined);
+  const taken = takeMfaBlockedRequest();
+  assert.equal(taken?.url, 'https://xos.example/api/mobile/planning/songs');
+  assert.equal(takeMfaBlockedRequest(), null);
 });

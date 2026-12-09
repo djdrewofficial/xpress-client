@@ -551,10 +551,25 @@ export const appEn = {
   'staff.eyebrow': 'Staff · {{company}}',
 
   'staffMfa.title': 'Two-factor sign-in required',
-  'staffMfa.body':
-    'Xpress staff must finish two-factor authentication in XOS (passkey, authenticator app, or email code) before this app can load staff event tools. Complete it in the browser, then come back and try again. You stay signed in here.',
-  'staffMfa.openXos': 'Open XOS security',
-  'staffMfa.retry': 'Try again',
+  'staffMfa.bodyTotp':
+    'Enter the 6-digit code from your authenticator app to unlock staff tools. This verifies the session on this device — you stay signed in.',
+  'staffMfa.bodyPhone':
+    'Enter the 6-digit code we texted you to unlock staff tools. This verifies the session on this device — you stay signed in.',
+  'staffMfa.bodyEmail':
+    'Enter the 6-digit code we emailed you to unlock staff tools. This verifies the session on this device — you stay signed in.',
+  'staffMfa.bodyOffice':
+    'Staff tools need two-factor authentication on this device, but no authenticator, text, or email factor is set up for this login yet.',
+  'staffMfa.officeHelp':
+    'Ask the office to enroll two-factor for your XOS staff login (authenticator or email codes under My Account → Security on the web). Then return here and open a staff screen again.',
+  'staffMfa.verify': 'Verify',
+  'staffMfa.verifying': 'Verifying…',
+  'staffMfa.resend': 'Send a new code',
+  'staffMfa.resendFirst': 'Send a code first, then enter it.',
+  'staffMfa.sentPhone': 'We sent a text with a code.',
+  'staffMfa.sentEmail': 'We sent a code to {{email}}.',
+  'staffMfa.yourEmail': 'your email',
+  'staffMfa.stillRequired': 'Still blocked after verifying. Try again or contact the office.',
+  'staffMfa.dismiss': 'Not now',
 
   'vendor.whyTitle': 'Why we ask for this',
   'vendor.whyBody': "Add everyone working your day — photographer, planner, venue, florist, and more. Having each vendor's contact info lets our team reach out and coordinate timing directly with them, so your day flows seamlessly — especially when you don't have a separate planner pulling everyone together.",
@@ -1159,10 +1174,25 @@ export const appEs: Record<keyof typeof appEn, string> = {
   'staff.eyebrow': 'Equipo · {{company}}',
 
   'staffMfa.title': 'Se requiere verificación en dos pasos',
-  'staffMfa.body':
-    'El equipo de Xpress debe completar la autenticación en dos pasos en XOS (llave de acceso, app de autenticación o código por correo) antes de que esta app pueda cargar las herramientas de eventos del personal. Complétenla en el navegador, vuelvan aquí e inténtenlo de nuevo. Siguen con la sesión iniciada aquí.',
-  'staffMfa.openXos': 'Abrir seguridad de XOS',
-  'staffMfa.retry': 'Intentar de nuevo',
+  'staffMfa.bodyTotp':
+    'Ingresen el código de 6 dígitos de su app de autenticación para desbloquear las herramientas del personal. Esto verifica la sesión en este dispositivo; siguen con la sesión iniciada.',
+  'staffMfa.bodyPhone':
+    'Ingresen el código de 6 dígitos que les enviamos por mensaje de texto para desbloquear las herramientas del personal. Esto verifica la sesión en este dispositivo; siguen con la sesión iniciada.',
+  'staffMfa.bodyEmail':
+    'Ingresen el código de 6 dígitos que les enviamos por correo para desbloquear las herramientas del personal. Esto verifica la sesión en este dispositivo; siguen con la sesión iniciada.',
+  'staffMfa.bodyOffice':
+    'Las herramientas del personal requieren verificación en dos pasos en este dispositivo, pero este inicio de sesión aún no tiene autenticador, texto ni correo configurado.',
+  'staffMfa.officeHelp':
+    'Pidan a la oficina que active la verificación en dos pasos para su acceso de personal en XOS (autenticador o códigos por correo en Mi cuenta → Seguridad en la web). Luego vuelvan aquí y abran de nuevo una pantalla de personal.',
+  'staffMfa.verify': 'Verificar',
+  'staffMfa.verifying': 'Verificando…',
+  'staffMfa.resend': 'Enviar un código nuevo',
+  'staffMfa.resendFirst': 'Primero envíen un código y luego ingrésenlo.',
+  'staffMfa.sentPhone': 'Les enviamos un mensaje de texto con un código.',
+  'staffMfa.sentEmail': 'Enviamos un código a {{email}}.',
+  'staffMfa.yourEmail': 'su correo',
+  'staffMfa.stillRequired': 'Sigue bloqueado después de verificar. Inténtelo de nuevo o contacten a la oficina.',
+  'staffMfa.dismiss': 'Ahora no',
 
   'vendor.whyTitle': 'Por qué lo pedimos',
   'vendor.whyBody': 'Agreguen a todos los que trabajan su día: fotógrafo, planificador, salón, florista y más. Con el contacto de cada proveedor, nuestro equipo puede coordinar los tiempos directamente con ellos para que su día fluya — sobre todo si no tienen un planificador aparte que reúna a todos.',

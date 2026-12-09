@@ -1,6 +1,12 @@
 import type { AuthError } from '@supabase/supabase-js';
 
-import { detectMfaRequiredResponse, notifyStaffMfaRequired } from '@/lib/staffMfaRequired';
+import {
+  clearStaffMfaRequired,
+  detectMfaRequiredResponse,
+  notifyStaffMfaRequired,
+  rememberMfaBlockedRequest,
+  takeMfaBlockedRequest,
+} from '@/lib/staffMfaRequired';
 import { supabase } from '@/lib/supabase';
 
 /* Shared helpers for talking to the XOS backend. Previously copy-pasted into
@@ -90,9 +96,15 @@ function withBearer(init: RequestInit, token: string | null): RequestInit {
 
     Staff MFA (`code: "mfa_required"`, usually HTTP 403) is not a dead session:
     surface it once and return the response as-is — no refresh loop, no sign-out. */
+function shouldRememberMfaBlock(url: string): boolean {
+  // Never replace the original blocked staff call with the MFA email challenge itself.
+  return !url.includes('/api/mobile/mfa/');
+}
+
 export async function authorizedFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const first = await fetch(url, withBearer(init, await currentAccessToken()));
   if (await detectMfaRequiredResponse(first)) {
+    if (shouldRememberMfaBlock(url)) rememberMfaBlockedRequest(url, init);
     notifyStaffMfaRequired();
     return first;
   }
@@ -102,7 +114,18 @@ export async function authorizedFetch(url: string, init: RequestInit = {}): Prom
   if (!next || init.signal?.aborted) return first;
   const retry = await fetch(url, withBearer(init, next));
   if (await detectMfaRequiredResponse(retry)) {
+    if (shouldRememberMfaBlock(url)) rememberMfaBlockedRequest(url, init);
     notifyStaffMfaRequired();
   }
   return retry;
+}
+
+/** After in-app MFA succeeds: clear the gate and re-issue the blocked call once. */
+export async function retryAfterStaffMfa(): Promise<'ok' | 'still_required' | 'no_pending'> {
+  clearStaffMfaRequired();
+  const pending = takeMfaBlockedRequest();
+  if (!pending) return 'no_pending';
+  const res = await authorizedFetch(pending.url, pending.init);
+  if (await detectMfaRequiredResponse(res)) return 'still_required';
+  return 'ok';
 }

@@ -1,5 +1,3 @@
-import { safeExternalUrl } from '@/lib/safeUrls';
-
 /** XOS returns this on staff /api/mobile/* calls when the Bearer session
     has not finished two-factor (aal2 / staff_mfa_sessions / grandfather).
     Couples never see it. Status is normally 403; treat 401 the same by code. */
@@ -18,16 +16,14 @@ export function isMfaRequiredResponse(status: number, payload: unknown): boolean
   return isMfaRequiredPayload(payload);
 }
 
-/** XOS web page where staff finish passkey / TOTP / email two-factor. */
-export function staffMfaWebUrl(base: string | null | undefined): string | null {
-  if (!base) return null;
-  return safeExternalUrl(`${base.replace(/\/$/, '')}/2fa`);
-}
-
 type Listener = (required: boolean) => void;
 
 let required = false;
 const listeners = new Set<Listener>();
+
+/** Last /api/mobile call blocked by MFA — retried once after a successful verify. */
+type PendingRequest = { url: string; init: RequestInit };
+let pending: PendingRequest | null = null;
 
 /** Current gate state (for hosts that mount after the first 403). */
 export function staffMfaIsRequired(): boolean {
@@ -49,12 +45,38 @@ function setRequired(next: boolean) {
   listeners.forEach((listener) => listener(required));
 }
 
+/** Snapshot a failed request so we can retry it once after in-app verify. */
+export function rememberMfaBlockedRequest(url: string, init: RequestInit = {}): void {
+  // Drop AbortSignal — the original caller's timeout must not cancel the retry.
+  const { signal: _signal, ...rest } = init;
+  const headers = rest.headers ? new Headers(rest.headers) : undefined;
+  pending = {
+    url,
+    init: {
+      ...rest,
+      headers,
+      // Body is a string for our JSON callers; FormData/streams are not re-readable.
+      body: typeof rest.body === 'string' ? rest.body : rest.body ?? undefined,
+    },
+  };
+}
+
+export function takeMfaBlockedRequest(): PendingRequest | null {
+  const next = pending;
+  pending = null;
+  return next;
+}
+
+export function peekMfaBlockedRequest(): PendingRequest | null {
+  return pending;
+}
+
 /** Mark that XOS rejected a staff mobile call for MFA. Does not sign out. */
 export function notifyStaffMfaRequired(): void {
   setRequired(true);
 }
 
-/** Clear after the user retries (or a successful call). Does not loop requests. */
+/** Clear after a successful verify (or dismiss). Does not loop requests. */
 export function clearStaffMfaRequired(): void {
   setRequired(false);
 }
