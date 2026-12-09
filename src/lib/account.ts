@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { EVENT_ACCOUNT_COLUMNS, EVENT_PRICE_COLUMNS } from '@/lib/accountColumns';
 import { apiBase, authorizedFetch } from '@/lib/api';
 import { resetMembershipMemory } from '@/lib/membership';
 
@@ -38,8 +39,32 @@ export type AccountData = {
 
 const num = (v: unknown): number => (typeof v === 'number' ? v : v ? Number(v) : 0) || 0;
 
-export async function loadAccount(eventId: string, isGuest: boolean, canSeeFinancials = true): Promise<AccountData> {
-  const { data: ev } = await supabase.from('events').select('*').eq('id', eventId).maybeSingle();
+type EventAccountRow = {
+  event_type_id: string | null;
+  hide_financials: boolean | null;
+  package_id: string | null;
+};
+
+type EventPriceRow = {
+  package_price_override: number | string | null;
+  package_price_locked: number | string | null;
+  travel_fee: number | string | null;
+  overtime_fee: number | string | null;
+  discount1_label: string | null;
+  discount1_amount: number | string | null;
+  discount2_label: string | null;
+  discount2_amount: number | string | null;
+  billing_terms: string | null;
+};
+
+export async function loadAccount(
+  eventId: string,
+  isGuest: boolean,
+  canSeeFinancials = true,
+  labels: { addon: string; discount: string } = { addon: 'Add-on', discount: 'Discount' },
+): Promise<AccountData> {
+  const { data: evRow } = await supabase.from('events').select(EVENT_ACCOUNT_COLUMNS).eq('id', eventId).maybeSingle();
+  const ev = (evRow ?? null) as EventAccountRow | null;
 
   // Visibility: guests NEVER see financials, and neither do plain staff employees
   // (canSeeFinancials=false). Otherwise XOS's one rule decides: event_financials_hidden
@@ -53,6 +78,11 @@ export async function loadAccount(eventId: string, isGuest: boolean, canSeeFinan
   const { data: hiddenByRule } = await supabase.rpc('event_financials_hidden', { p_event_id: eventId });
   const hidden = typeof hiddenByRule === 'boolean' ? hiddenByRule : (ev?.hide_financials ?? typeHide);
   const financialsVisible = !isGuest && !hidden && canSeeFinancials;
+  // A denied or failed price read leaves the money lines at zero; it must not
+  // take down the rest of My Event.
+  const prices = financialsVisible
+    ? ((await supabase.from('events').select(EVENT_PRICE_COLUMNS).eq('id', eventId).maybeSingle()).data as EventPriceRow | null)
+    : null;
 
   const [{ data: eAddons }, { data: company }] = await Promise.all([
     supabase.from('event_addons').select('addon_id, quantity, price_override, price_locked').eq('event_id', eventId),
@@ -83,7 +113,7 @@ export async function loadAccount(eventId: string, isGuest: boolean, canSeeFinan
     }
   }
   const pkgDefault = ev?.package_id && financialsVisible ? await packageDefaultPrice(ev.package_id) : 0;
-  const packagePrice = financialsVisible ? num(ev?.package_price_override) || num(ev?.package_price_locked) || pkgDefault : 0;
+  const packagePrice = financialsVisible ? num(prices?.package_price_override) || num(prices?.package_price_locked) || pkgDefault : 0;
 
   // Add-ons (resolve names + prices)
   const addonIds = (eAddons ?? []).map((a) => a.addon_id).filter(Boolean);
@@ -96,15 +126,15 @@ export async function loadAccount(eventId: string, isGuest: boolean, canSeeFinan
     const m = addonMeta.get(a.addon_id);
     const unit = num(a.price_override) || num(a.price_locked) || (m?.default_price ?? 0);
     const qty = a.quantity ?? 1;
-    return { name: m?.name ?? 'Add-on', detail: m?.description ?? null, price: financialsVisible ? unit * qty : 0, qty };
+    return { name: m?.name ?? labels.addon, detail: m?.description ?? null, price: financialsVisible ? unit * qty : 0, qty };
   });
 
-  const travelFee = financialsVisible ? num(ev?.travel_fee) : 0;
-  const overtimeFee = financialsVisible ? num(ev?.overtime_fee) : 0;
+  const travelFee = financialsVisible ? num(prices?.travel_fee) : 0;
+  const overtimeFee = financialsVisible ? num(prices?.overtime_fee) : 0;
   const discounts = financialsVisible
     ? [
-        { label: ev?.discount1_label || 'Discount', amount: num(ev?.discount1_amount) },
-        { label: ev?.discount2_label || 'Discount', amount: num(ev?.discount2_amount) },
+        { label: prices?.discount1_label || labels.discount, amount: num(prices?.discount1_amount) },
+        { label: prices?.discount2_label || labels.discount, amount: num(prices?.discount2_amount) },
       ].filter((d) => d.amount > 0)
     : [];
 
@@ -123,7 +153,7 @@ export async function loadAccount(eventId: string, isGuest: boolean, canSeeFinan
 
   return {
     packageName, packageDescription, includedHours, packagePrice, addons, travelFee, overtimeFee, discounts,
-    total, paid, balance, billingTerms: financialsVisible ? ev?.billing_terms ?? null : null,
+    total, paid, balance, billingTerms: financialsVisible ? prices?.billing_terms ?? null : null,
     payments, schedule,
     officeEmail: company?.reply_to || company?.from_email || null,
     companyName: company?.company_name ?? null,
@@ -140,12 +170,6 @@ export function money(n: number): string {
   return n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 }
 
-/** Permanently delete the signed-in user's login (App Store 5.1.1(v)). Removes
-    the auth user + account link server-side; the caller should sign out after.
-    Returns false on failure. */
-/** Permanently delete the signed-in user's login (App Store 5.1.1(v)).
-    When they used Sign in with Apple, pass a fresh authorization code so XOS can
-    revoke that Apple token. The .p8 key stays on the server. The caller signs out after. */
 /** Drop this login's saved choices on the phone. Language stays. */
 export async function clearStoredAccount(uid: string | null): Promise<void> {
   resetMembershipMemory();
@@ -158,6 +182,10 @@ export async function clearStoredAccount(uid: string | null): Promise<void> {
   }
 }
 
+/** Permanently delete the signed-in user's login (App Store 5.1.1(v)).
+    When they used Sign in with Apple, pass a fresh authorization code so XOS can
+    revoke that Apple token. The .p8 key stays on the server. The caller signs out after.
+    Returns false on failure. */
 export async function deleteAccount(opts?: { appleAuthorizationCode?: string | null }): Promise<boolean> {
   const base = apiBase();
   if (!base) return false;
