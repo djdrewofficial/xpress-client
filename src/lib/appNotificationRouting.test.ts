@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   allowWebViewNavigation,
   buildScreenDocument,
+  EMBED_BASE_URL,
   hrefForTab,
   parseAppNotificationUrl,
   resolveNotificationTap,
@@ -11,6 +12,7 @@ import {
   targetFromMessage,
   targetFromPopup,
   targetFromPushData,
+  webViewOrigins,
 } from './appNotificationRouting.ts';
 
 test('hrefForTab maps shipped tabs and falls back My Event for unpaid surfaces', () => {
@@ -172,4 +174,15 @@ test('buildScreenDocument wraps body and a scrollable iframe embed', () => {
   assert.match(html, /iframe src="https:\/\/calendar\.example\.com\/x"/);
   assert.match(html, /min-height: 520px/);
   assert.match(html, /-webkit-overflow-scrolling: touch/);
+});
+
+test('the WebView base document load stays in the WebView with the origins XOS sends', () => {
+  // XOS lists its own origin plus the embed's; it does not know the app's base URL.
+  const fromXos = ['https://xos.xpressdjs.com', 'https://api.leadconnectorhq.com'];
+  const origins = webViewOrigins(fromXos);
+  assert.equal(allowWebViewNavigation(EMBED_BASE_URL, origins), 'allow');
+  assert.equal(allowWebViewNavigation(`${EMBED_BASE_URL}/`, origins), 'allow');
+  assert.equal(allowWebViewNavigation('https://api.leadconnectorhq.com/widget/booking/x', origins), 'allow');
+  assert.equal(allowWebViewNavigation('https://evil.example/', origins), 'external');
+  assert.deepEqual(webViewOrigins(['', 'https://a.example']), [new URL(EMBED_BASE_URL).origin, 'https://a.example']);
 });

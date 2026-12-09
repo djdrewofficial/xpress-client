@@ -11,13 +11,10 @@ import {
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 
 import { Button, useC } from '@/components/ui';
-import { allowWebViewNavigation, buildScreenDocument } from '@/lib/appNotificationRouting';
+import { allowWebViewNavigation, buildScreenDocument, EMBED_BASE_URL, webViewOrigins } from '@/lib/appNotificationRouting';
 import { useT } from '@/lib/i18n';
 import { safeExternalUrl } from '@/lib/safeUrls';
 import { Fonts, Type } from '@/lib/theme';
-
-/** Neutral base so relative embed URLs do not inherit the XOS origin cookie jar. */
-const EMBED_BASE_URL = 'https://embed.xpressdjs.com';
 
 /**
  * Sandboxed WebView for staff-authored body + embed HTML.
@@ -48,7 +45,7 @@ export function SafeEmbedWebView({
 }) {
   const c = useC();
   const { t } = useT();
-  const origins = useMemo(() => allowedOrigins.filter(Boolean), [allowedOrigins]);
+  const origins = useMemo(() => webViewOrigins(allowedOrigins), [allowedOrigins]);
   const html = useMemo(
     () => buildScreenDocument({ bodyHtml, embedHtml, background, ink, ink2 }),
     [bodyHtml, embedHtml, background, ink, ink2],

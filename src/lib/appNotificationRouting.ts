@@ -209,6 +209,19 @@ export function buildScreenDocument(opts: {
 </html>`;
 }
 
+/** Neutral WebView base so relative embed URLs do not inherit the XOS origin. */
+export const EMBED_BASE_URL = 'https://embed.xpressdjs.com';
+
+/**
+ * Origins that stay inside the screen WebView. The document is loaded with
+ * `baseUrl`, and that initial load goes through the navigation filter too; XOS
+ * only lists its own origin, so the base must be added here or the screen opens
+ * in Safari instead of rendering.
+ */
+export function webViewOrigins(allowedOrigins: string[], baseUrl = EMBED_BASE_URL): string[] {
+  return [new URL(baseUrl).origin, ...allowedOrigins.filter(Boolean)];
+}
+
 /** Whether a navigation URL is allowed inside the sandboxed WebView.
     Top-frame data:/blob:/javascript:/file: are blocked; only allow-listed
     https origins stay in the WebView; other http(s) open externally. */
