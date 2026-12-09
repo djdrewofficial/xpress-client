@@ -1,0 +1,8 @@
+# EAS file env vars materialize outside the project root with unstable paths.
+# Without these ignores, local `eas build` (no secret file) fingerprints differ
+# from the EAS worker (GOOGLE_SERVICES_JSON present) and Configure expo-updates fails.
+# See https://github.com/expo/expo/issues/33852 (SDK 54 recurrence).
+**/eas-environment-secrets/*
+.eas/.env/*
+# Gitignored local copy of the same FCM config; ignore so presence/absence is stable.
+google-services.json
