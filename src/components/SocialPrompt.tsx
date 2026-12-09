@@ -4,10 +4,16 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Modal, Platfor
 import { Icon, useC } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
-import { Brand, Fonts, Radius, Space } from '@/lib/theme';
+import { safeExternalUrl } from '@/lib/safeUrls';
 import { getSocialPromptState, saveSocialHandles, type SocialPromptState } from '@/lib/social';
+import { Brand, Fonts, Radius, Space } from '@/lib/theme';
 
 const cleanHandle = (s: string) => s.trim().replace(/^@+/, '');
+
+function openSafe(url: string | null | undefined) {
+  const safe = safeExternalUrl(url);
+  if (safe) Linking.openURL(safe).catch(() => {});
+}
 
 export function SocialPrompt() {
   const c = useC();
@@ -90,13 +96,13 @@ export function SocialPrompt() {
 
               <View style={styles.fields}>
                 {state.company_instagram ? (
-                  <Pressable onPress={() => Linking.openURL(state.company_instagram!)} style={[styles.followBtn, { backgroundColor: '#E1306C' }]}>
+                  <Pressable onPress={() => openSafe(state.company_instagram)} style={[styles.followBtn, { backgroundColor: '#E1306C' }]}>
                     <Icon name="camera" size={18} color="#fff" />
                     <Text style={styles.followTxt}>Follow on Instagram</Text>
                   </Pressable>
                 ) : null}
                 {state.company_tiktok ? (
-                  <Pressable onPress={() => Linking.openURL(state.company_tiktok!)} style={[styles.followBtn, { backgroundColor: '#111' }]}>
+                  <Pressable onPress={() => openSafe(state.company_tiktok)} style={[styles.followBtn, { backgroundColor: '#111' }]}>
                     <Icon name="music" size={18} color="#fff" />
                     <Text style={styles.followTxt}>Follow on TikTok</Text>
                   </Pressable>

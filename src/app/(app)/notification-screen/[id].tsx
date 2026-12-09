@@ -10,6 +10,7 @@ import {
 } from '@/lib/appNotifications';
 import { hrefForTab, isAppNotifTab } from '@/lib/appNotificationRouting';
 import { useEvent } from '@/lib/events';
+import { safeExternalUrl } from '@/lib/safeUrls';
 
 export default function NotificationScreenRoute() {
   const router = useRouter();
@@ -54,7 +55,8 @@ export default function NotificationScreenRoute() {
         return;
       }
       if (button.action === 'url' && button.url) {
-        Linking.openURL(button.url).catch(() => {});
+        const url = safeExternalUrl(button.url);
+        if (url) Linking.openURL(url).catch(() => {});
         return;
       }
       if (button.action === 'tab' && button.tab) {

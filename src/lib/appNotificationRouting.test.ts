@@ -156,6 +156,8 @@ test('allowWebViewNavigation sandboxes origins and opens other https externally'
   assert.equal(allowWebViewNavigation('https://other.example.com/x', allowed), 'external');
   assert.equal(allowWebViewNavigation('javascript:alert(1)', allowed), 'block');
   assert.equal(allowWebViewNavigation('file:///etc/passwd', allowed), 'block');
+  assert.equal(allowWebViewNavigation('data:text/html,hi', allowed), 'block');
+  assert.equal(allowWebViewNavigation('blob:https://x/1', allowed), 'block');
 });
 
 test('buildScreenDocument wraps body and a scrollable iframe embed', () => {

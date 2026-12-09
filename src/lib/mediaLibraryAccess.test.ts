@@ -14,6 +14,6 @@ test('only iOS asks for the media library permission', () => {
 test('cover and planner gallery picks skip the Android permission request', () => {
   for (const file of ['coverPhoto.ts', 'eventFiles.ts']) {
     const source = fs.readFileSync(path.join(import.meta.dirname, file), 'utf8');
-    assert.match(source, /needsMediaLibraryPermissionRequest\(\)/, file);
+    assert.match(source, /needsMediaLibraryPermissionRequest\(Platform\.OS\)/, file);
   }
 });

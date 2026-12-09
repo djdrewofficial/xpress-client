@@ -209,25 +209,26 @@ export function buildScreenDocument(opts: {
 </html>`;
 }
 
-/** Whether a navigation URL is allowed inside the sandboxed WebView. */
+/** Whether a navigation URL is allowed inside the sandboxed WebView.
+    Top-frame data:/blob:/javascript:/file: are blocked; only allow-listed
+    https origins stay in the WebView; other http(s) open externally. */
 export function allowWebViewNavigation(
   url: string,
   allowedOrigins: string[],
 ): 'allow' | 'external' | 'block' {
   const trimmed = (url ?? '').trim();
   if (!trimmed || trimmed === 'about:blank') return 'allow';
-  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return 'allow';
-  if (/^file:/i.test(trimmed) || /^javascript:/i.test(trimmed)) return 'block';
+  if (/^(data:|blob:|file:|javascript:)/i.test(trimmed)) return 'block';
 
-  let origin: string;
+  let parsed: URL;
   try {
-    origin = new URL(trimmed).origin;
+    parsed = new URL(trimmed);
   } catch {
     return 'block';
   }
 
-  if (allowedOrigins.some((o) => o === origin)) return 'allow';
-  if (/^https:/i.test(trimmed)) return 'external';
-  if (/^http:/i.test(trimmed)) return 'external';
-  return 'block';
+  const protocol = parsed.protocol.toLowerCase();
+  if (protocol !== 'https:' && protocol !== 'http:') return 'block';
+  if (allowedOrigins.some((o) => o === parsed.origin)) return 'allow';
+  return 'external';
 }

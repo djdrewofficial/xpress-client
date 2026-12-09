@@ -13,7 +13,11 @@ import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { Button, useC } from '@/components/ui';
 import { allowWebViewNavigation, buildScreenDocument } from '@/lib/appNotificationRouting';
 import { useT } from '@/lib/i18n';
+import { safeExternalUrl } from '@/lib/safeUrls';
 import { Fonts, Type } from '@/lib/theme';
+
+/** Neutral base so relative embed URLs do not inherit the XOS origin cookie jar. */
+const EMBED_BASE_URL = 'https://embed.xpressdjs.com';
 
 /**
  * Sandboxed WebView for staff-authored body + embed HTML.
@@ -79,7 +83,7 @@ export function SafeEmbedWebView({
   }, []);
 
   const openBooking = () => {
-    const url = (bookingUrl ?? '').trim();
+    const url = safeExternalUrl(bookingUrl);
     if (!url) return;
     Linking.openURL(url).catch(() => {});
   };
@@ -115,8 +119,8 @@ export function SafeEmbedWebView({
       ) : (
         <WebView
           ref={webRef}
-          originWhitelist={['*', ...origins]}
-          source={{ html, baseUrl: 'https://xos.xpressdjs.com' }}
+          originWhitelist={['https://*', 'about:*']}
+          source={{ html, baseUrl: EMBED_BASE_URL }}
           style={styles.fill}
           javaScriptEnabled
           domStorageEnabled
@@ -124,6 +128,13 @@ export function SafeEmbedWebView({
           mediaPlaybackRequiresUserAction={false}
           setSupportMultipleWindows={false}
           nestedScrollEnabled
+          incognito
+          allowFileAccess={false}
+          allowFileAccessFromFileURLs={false}
+          allowUniversalAccessFromFileURLs={false}
+          mixedContentMode="never"
+          javaScriptCanOpenWindowsAutomatically={false}
+          allowsLinkPreview={false}
           onLoadStart={() => {
             setLoading(true);
             setFailed(false);
@@ -166,10 +177,11 @@ export function SafeEmbedWebView({
 }
 
 function openExternalOnce(url: string, seen: Set<string>) {
-  if (seen.has(url)) return;
-  seen.add(url);
-  Linking.openURL(url).catch(() => {});
-  setTimeout(() => seen.delete(url), 1500);
+  const safe = safeExternalUrl(url);
+  if (!safe || seen.has(safe)) return;
+  seen.add(safe);
+  Linking.openURL(safe).catch(() => {});
+  setTimeout(() => seen.delete(safe), 1500);
 }
 
 const styles = StyleSheet.create({
