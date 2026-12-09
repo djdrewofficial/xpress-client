@@ -5,8 +5,6 @@ import {
   type AppNotificationMessage,
   type AppNotificationPopup,
   type AppNotificationScreen,
-  type AppNotifTapAction,
-  type AppScreenButton,
 } from '@/lib/appNotificationsParse';
 import { supabase } from '@/lib/supabase';
 

@@ -80,7 +80,7 @@ export default function SectionScreen() {
   const [picker, setPicker] = useState(false);
   const [pickingTime, setPickingTime] = useState(false);
 
-  const preview = useSongPreviewPlayer();
+  const { preload: preloadPreviews, togglePlay: togglePreview, playingId: previewPlayingId } = useSongPreviewPlayer();
 
   const loadGen = useRef(0);
   const load = useCallback(async () => {
@@ -258,7 +258,7 @@ export default function SectionScreen() {
 
   const onPlay = (song: MomentSong) => {
     const row = songs.find((s) => s.id === song.id);
-    void preview.togglePlay({
+    void togglePreview({
       id: song.id,
       title: song.title,
       artist: song.artist,
@@ -267,7 +267,7 @@ export default function SectionScreen() {
   };
 
   useEffect(() => {
-    preview.preload(
+    preloadPreviews(
       songs.map((s) => ({
         title: s.title,
         artist: s.artist,
@@ -275,7 +275,7 @@ export default function SectionScreen() {
       })),
       10,
     );
-  }, [songs, preview.preload]);
+  }, [songs, preloadPreviews]);
 
   const saveTime = async (time: string | null) => {
     setPickingTime(false);
@@ -367,7 +367,7 @@ export default function SectionScreen() {
         onRemove={onRemove}
         onSaveNote={onSaveNote}
         onPlay={onPlay}
-        playingId={preview.playingId}
+        playingId={previewPlayingId}
         special={special}
         sectionId={Array.isArray(id) ? id[0] : id}
         isStaff={profile?.accountType === 'staff'}

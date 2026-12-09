@@ -34,7 +34,10 @@ export async function syncPushRegistration(authUserId: string | null): Promise<{
   let Notifications: typeof import('expo-notifications');
   let Device: typeof import('expo-device');
   try {
+    // Native modules stay off the web SSR graph.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     Notifications = require('expo-notifications') as typeof import('expo-notifications');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     Device = require('expo-device') as typeof import('expo-device');
   } catch {
     return { registered: false, token: null, reason: 'native_unavailable' };

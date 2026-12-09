@@ -41,7 +41,7 @@ export function PlaylistDetail({
   const c = useC();
   const { t } = useT();
   const insets = useSafeAreaInsets();
-  const preview = useSongPreviewPlayer();
+  const { preload: preloadPreviews, togglePlay: togglePreview, playingId: previewPlayingId, loadingId: previewLoadingId } = useSongPreviewPlayer();
   const atLimit = playlistAtLimit(playlist);
   const [menu, setMenu] = useState<PlaylistSong | null>(null);
 
@@ -55,7 +55,7 @@ export function PlaylistDetail({
   const progress = limit != null && limit > 0 ? Math.min(1, songCount / limit) : null;
 
   useEffect(() => {
-    preview.preload(
+    preloadPreviews(
       data.map((song) => ({
         title: song.title,
         artist: song.artist,
@@ -63,7 +63,7 @@ export function PlaylistDetail({
       })),
       10,
     );
-  }, [data, preview.preload]);
+  }, [data, preloadPreviews]);
 
   const countLabel =
     limit != null
@@ -204,9 +204,9 @@ export function PlaylistDetail({
                 index={index}
                 canManage={canManage}
                 canRemove={canManage || (userId != null && item.requestedBy === userId)}
-                playingId={preview.playingId}
-                loadingId={preview.loadingId}
-                onTogglePlay={preview.togglePlay}
+                playingId={previewPlayingId}
+                loadingId={previewLoadingId}
+                onTogglePlay={togglePreview}
                 onOpenMenu={() => setMenu(item)}
                 onToggleMust={onToggleMust}
                 onRemove={onRemove}
@@ -223,11 +223,11 @@ export function PlaylistDetail({
               <Text style={[Type.footnote, { color: c.ink2, textAlign: 'center' }]}>{menu.artist}</Text>
             ) : null}
             <Button
-              label={preview.playingId === menu.id ? t('moment.pause') : t('moment.play')}
+              label={previewPlayingId === menu.id ? t('moment.pause') : t('moment.play')}
               variant="secondary"
               onPress={() => {
                 const song = menu;
-                void preview.togglePlay({
+                void togglePreview({
                   id: song.id,
                   title: song.title,
                   artist: song.artist,
@@ -271,7 +271,6 @@ function SwipeSongRow({
   onToggleMust?: (song: PlaylistSong) => void;
   onRemove: (song: PlaylistSong) => void;
 }) {
-  const c = useC();
   const { t } = useT();
   const swipe = useRef<SwipeableMethods>(null);
   const showMust = canManage && !!onToggleMust;

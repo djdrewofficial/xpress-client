@@ -65,6 +65,7 @@ export function PushRegistration() {
     if (!uid) return;
     let sub: { remove: () => void } | null = null;
     try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
       const Notifications = require('expo-notifications') as typeof import('expo-notifications');
       sub = Notifications.addPushTokenListener(() => {
         syncPushRegistration(uid).then(() => {});
@@ -189,6 +190,7 @@ export function PushRegistration() {
     let responseSub: { remove: () => void } | null = null;
     if (Platform.OS !== 'web') {
       try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
         const Notifications = require('expo-notifications') as typeof import('expo-notifications');
         responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
           const data = response.notification.request.content.data as Record<string, unknown> | undefined;

@@ -214,7 +214,7 @@ export function AddMusicSheet({
   const c = useC();
   const { t } = useT();
   const insets = useSafeAreaInsets();
-  const preview = useSongPreviewPlayer();
+  const { preload: preloadPreviews, stop: stopPreview, togglePlay: togglePreview, playingId: previewPlayingId, loadingId: previewLoadingId } = useSongPreviewPlayer();
   const inputRef = useRef<TextInput>(null);
   const importRef = useRef<TextInput>(null);
   const searchSeq = useRef(0);
@@ -280,7 +280,7 @@ export function AddMusicSheet({
     }
     if (!wasVisible.current) return;
     wasVisible.current = false;
-    preview.stop();
+    stopPreview();
     setAdded({});
     catalogRef.current = new Set();
     looseRef.current = new Set();
@@ -301,7 +301,7 @@ export function AddMusicSheet({
     setImporting(false);
     setPicking(false);
     inflight.current.clear();
-  }, [visible, preview.stop]);
+  }, [visible, stopPreview]);
 
   // Warm preview URLs for the first search hits so the first tap is not a network wait.
   useEffect(() => {
@@ -309,7 +309,7 @@ export function AddMusicSheet({
     for (const track of results.slice(0, 10)) {
       if (track.previewUrl) rememberPreviewUrl(track.title, track.artist, track.previewUrl);
     }
-    preview.preload(
+    preloadPreviews(
       results.map((track) => ({
         title: track.title,
         artist: track.artist,
@@ -317,7 +317,7 @@ export function AddMusicSheet({
       })),
       10,
     );
-  }, [results, visible, preview.preload]);
+  }, [results, visible, preloadPreviews]);
 
   useEffect(() => {
     if (!visible) return;
@@ -417,7 +417,7 @@ export function AddMusicSheet({
       return;
     }
     showPreview(trimmed, res.name, res.tracks);
-  }, [showPreview]);
+  }, [showPreview, t]);
 
   const onQuery = (text: string) => {
     setQuery(text);
@@ -473,14 +473,14 @@ export function AddMusicSheet({
     (item: PickItem) => {
       if (fixturesRef.current && !item.previewUrl) return;
       if (item.previewUrl) rememberPreviewUrl(item.title, item.artist, item.previewUrl);
-      void preview.togglePlay({
+      void togglePreview({
         id: item.key,
         title: item.title,
         artist: item.artist,
         previewUrl: item.previewUrl,
       });
     },
-    [preview.togglePlay],
+    [togglePreview],
   );
 
   const handleAdd = useCallback(async (item: PickItem) => {
@@ -686,8 +686,8 @@ export function AddMusicSheet({
                         results={results}
                         linkNote={linkNote}
                         stateFor={stateFor}
-                        playingKey={preview.playingId}
-                        loadingKey={preview.loadingId}
+                        playingKey={previewPlayingId}
+                        loadingKey={previewLoadingId}
                         onPlay={togglePlay}
                         onAdd={handleAdd}
                       />

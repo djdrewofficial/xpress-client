@@ -1,5 +1,5 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { PlaylistDetail } from '@/components/music/PlaylistDetail';
 import { PlaylistsHome } from '@/components/music/PlaylistsHome';
@@ -8,7 +8,6 @@ import { TabBar, ThemeSchemeOverride, TrackRow, useC } from '@/components/ui';
 import { useDevLocale } from '@/lib/devLocale';
 import type { EventPlaylist } from '@/lib/playlists';
 import { Fonts, Radius, Type } from '@/lib/theme';
-import { Text } from 'react-native';
 
 /**
  * Dev-only preview of the Music playlist list and a playlist detail screen.

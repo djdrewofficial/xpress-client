@@ -1,14 +1,15 @@
 import 'react-native-url-polyfill/auto';
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AppState, Platform, type AppStateStatus } from 'react-native';
+
+import { createSessionStorage } from '@/lib/sessionStorage';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL!;
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!;
 
 // Web static render (node) has no `window`. Skipping persisted auth there keeps
-// the client from touching AsyncStorage during that pass. Native and the browser
+// the client from touching storage during that pass. Native and the browser
 // still persist the session.
 const webServer = Platform.OS === 'web' && typeof window === 'undefined';
 
@@ -22,10 +23,10 @@ const globals = globalThis as AuthGlobals;
 function buildClient(): SupabaseClient {
   return createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
-      // AsyncStorage, not SecureStore. A Supabase session (JWT + user) is often
-      // larger than SecureStore's 2048-byte limit; a failed write drops the
-      // rotated refresh token and the next refresh revokes the session.
-      storage: webServer ? undefined : AsyncStorage,
+      // AES key in SecureStore, ciphertext in AsyncStorage. SecureStore alone
+      // cannot hold a Supabase session (often >2KB); a failed write would drop
+      // the rotated refresh token and the next refresh would revoke the session.
+      storage: webServer ? undefined : createSessionStorage(),
       autoRefreshToken: !webServer,
       persistSession: !webServer,
       detectSessionInUrl: false,

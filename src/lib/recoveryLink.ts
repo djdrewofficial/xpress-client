@@ -28,8 +28,7 @@ const APP_SCHEME = 'xpressclient';
 /* Token-hash types the app's own emails produce, per route. Magic links and
    email-change links are never sent to the app, so a link of those types is
    someone else's and is left alone. */
-const HASH_TYPES = ['signup', 'invite', 'recovery', 'email'] as const;
-type HashType = (typeof HASH_TYPES)[number];
+type HashType = 'signup' | 'invite' | 'recovery' | 'email';
 
 export type AuthPath = 'reset' | 'confirm' | 'set-password';
 
