@@ -8,7 +8,9 @@ import {
   markAppNotification,
 } from '@/lib/appNotifications';
 import {
+  eventIdFromHref,
   parseAppNotificationUrl,
+  PLANNER_HREF,
   screenHref,
   targetFromMessage,
   targetFromPushData,
@@ -23,28 +25,44 @@ type PendingTap =
   | { source: 'push'; data: Record<string, unknown>; responseId: string | null }
   | { source: 'url'; url: string };
 
+function eventIdFromTarget(target: AppNotificationTarget): string | undefined {
+  if (target.kind === 'message' || target.kind === 'screen' || target.kind === 'event' || target.kind === 'tab') {
+    return target.eventId;
+  }
+  return undefined;
+}
+
 /**
  * After sign-in + an event is selected, request permission (once) and register
  * the Expo push token. Also handles notification taps → deep-link targets.
  * Mount only inside the signed-in `(app)` tree — never on the login screen.
  */
 export function PushRegistration() {
-  const { session, loading } = useAuth();
-  const { eventId, loading: eventLoading, focusEvent } = useEvent();
+  const { session, loading, profile } = useAuth();
+  const { eventId, loading: eventLoading, focusEvent, openEventById } = useEvent();
   const router = useRouter();
   const eventIdRef = useRef(eventId);
   eventIdRef.current = eventId;
   const eventLoadingRef = useRef(eventLoading);
   eventLoadingRef.current = eventLoading;
+  const authLoadingRef = useRef(loading);
+  authLoadingRef.current = loading;
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
   const focusEventRef = useRef(focusEvent);
   focusEventRef.current = focusEvent;
+  const openEventByIdRef = useRef(openEventById);
+  openEventByIdRef.current = openEventById;
   const pendingRef = useRef<PendingTap | null>(null);
   const handledUrls = useRef(new Set<string>());
 
   useEffect(() => {
     if (loading || eventLoading) return;
     const uid = session?.user.id ?? null;
-    if (!uid || !eventId) return;
+    if (!uid) return;
+    // Staff stay registered on launch even before opening an event; couples need an event.
+    const isStaff = profile?.accountType === 'staff';
+    if (!eventId && !isStaff) return;
     if (Platform.OS === 'web') return;
 
     let cancelled = false;
@@ -57,7 +75,7 @@ export function PushRegistration() {
       clearTimeout(timer);
       void cancelled;
     };
-  }, [session?.user.id, eventId, loading, eventLoading]);
+  }, [session?.user.id, eventId, loading, eventLoading, profile?.accountType]);
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -81,6 +99,8 @@ export function PushRegistration() {
       if (target.kind === 'screen') {
         const eid = (contextEventId || target.eventId || eventIdRef.current || '').trim();
         router.push(screenHref(target.screenId, eid || null) as never);
+      } else if (target.kind === 'event') {
+        router.push(target.href as never);
       } else if (target.kind === 'tab') {
         router.push(target.href as never);
       }
@@ -98,8 +118,18 @@ export function PushRegistration() {
     };
 
     const openResolved = async (target: AppNotificationTarget, contextEventId?: string | null) => {
-      const eid = (contextEventId || (target.kind === 'message' || target.kind === 'screen' ? target.eventId : null) || '').trim();
-      if (eid) focusEventRef.current(eid);
+      const eid = (contextEventId || eventIdFromTarget(target) || '').trim();
+
+      if (eid) {
+        if (profileRef.current?.accountType === 'staff') {
+          // selectEvent before navigating so TabsLayout does not Redirect to /events.
+          const ok = await openEventByIdRef.current(eid);
+          if (!ok) return;
+        } else {
+          const ok = await openEventByIdRef.current(eid);
+          if (!ok) focusEventRef.current(eid);
+        }
+      }
 
       if (target.kind === 'message') {
         const forEvent = eid || eventIdRef.current;
@@ -108,6 +138,10 @@ export function PushRegistration() {
           return;
         }
         navigate(await resolveMessageTarget(target.messageId, forEvent), forEvent);
+        return;
+      }
+      if (target.kind === 'event') {
+        router.push((target.href || PLANNER_HREF) as never);
         return;
       }
       navigate(target, eid || null);
@@ -124,7 +158,7 @@ export function PushRegistration() {
 
     // A queued tap was already marked handled, so replays come straight here.
     const routePushData = async (data: Record<string, unknown> | undefined, responseId: string | null) => {
-      if (eventLoadingRef.current) {
+      if (eventLoadingRef.current || authLoadingRef.current || !profileRef.current) {
         pendingRef.current = { source: 'push', data: data ?? {}, responseId };
         return;
       }
@@ -138,7 +172,8 @@ export function PushRegistration() {
             : null;
       const pushEventId =
         (typeof data?.eventId === 'string' && data.eventId.trim()) ||
-        (target.kind === 'message' || target.kind === 'screen' ? target.eventId : undefined) ||
+        eventIdFromTarget(target) ||
+        (typeof data?.href === 'string' ? eventIdFromHref(data.href) : null) ||
         null;
 
       if (messageId) await markAppNotification(messageId, 'opened').catch(() => {});
@@ -161,7 +196,7 @@ export function PushRegistration() {
       if (!parsed) return;
       handledUrls.current.add(url);
 
-      if (eventLoadingRef.current) {
+      if (eventLoadingRef.current || authLoadingRef.current || !profileRef.current) {
         pendingRef.current = { source: 'url', url };
         return;
       }
@@ -176,12 +211,17 @@ export function PushRegistration() {
         await openResolved({ kind: 'message', messageId: parsed.messageId, eventId: forEvent }, forEvent);
         return;
       }
-      await openResolved(parsed, parsed.kind === 'screen' ? parsed.eventId : null);
+      await openResolved(
+        parsed,
+        parsed.kind === 'screen' || parsed.kind === 'event' || parsed.kind === 'tab'
+          ? parsed.eventId
+          : null,
+      );
     };
 
     const flushPending = () => {
       const pending = pendingRef.current;
-      if (!pending || eventLoadingRef.current) return;
+      if (!pending || eventLoadingRef.current || authLoadingRef.current || !profileRef.current) return;
       pendingRef.current = null;
       if (pending.source === 'push') {
         void routePushData(pending.data, pending.responseId);
@@ -226,14 +266,14 @@ export function PushRegistration() {
       void openFromUrl(event.url);
     });
 
-    // When events finish loading, flush a tap that arrived too early.
+    // When auth + events finish loading, flush a tap that arrived too early.
     flushPending();
 
     return () => {
       responseSub?.remove();
       linkSub.remove();
     };
-  }, [router, eventLoading, eventId]);
+  }, [router, eventLoading, eventId, loading, profile?.accountType]);
 
   return null;
 }

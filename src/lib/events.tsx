@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { fetchEventCard } from '@/lib/eventCard';
 import { getMyEvents, type EventLite } from '@/lib/planning';
 import { selectedEventKey } from '@/lib/selectedEvent';
+import { supabase } from '@/lib/supabase';
 
 /* One shared "which event am I looking at" for the whole signed-in app. Couples
    usually have one event; some have several. Staff pick an event from the events
@@ -28,6 +29,12 @@ type EventState = {
   selectEvent: (e: EventLite) => void;
   /** Prefer this event the next time the list reloads (after a link or a join code). */
   focusEvent: (id: string) => void;
+  /**
+   * Open a concrete event by id (push tap / deep link). Staff fetch the row (or
+   * mobile card) and `selectEvent`; couples/guests select from `events` or focus + reload.
+   * Returns false when staff cannot resolve the event.
+   */
+  openEventById: (id: string) => Promise<boolean>;
   /** Re-read `event.demoMode` from the mobile event card (banner hides when false). */
   refreshDemoFlag: () => Promise<void>;
   reload: () => Promise<void>;
@@ -42,6 +49,7 @@ const EventContext = createContext<EventState>({
   demoMode: false,
   selectEvent: () => {},
   focusEvent: () => {},
+  openEventById: async () => false,
   refreshDemoFlag: async () => {},
   reload: async () => {},
 });
@@ -154,6 +162,67 @@ export function EventProvider({ children }: PropsWithChildren) {
     setLoading(false);
   }, [profile, uid, persist, refreshDemoMode]);
 
+  const openEventById = useCallback(
+    async (id: string): Promise<boolean> => {
+      const trimmed = (id ?? '').trim();
+      if (!trimmed) return false;
+
+      if (profile?.accountType === 'staff') {
+        try {
+          const { data, error } = await supabase
+            .from('events')
+            .select('id, name, event_date, cover_photo_url, venue_id, package_id')
+            .eq('id', trimmed)
+            .maybeSingle();
+          if (!error && data) {
+            const row = data as {
+              id: string;
+              name: string | null;
+              event_date: string | null;
+              cover_photo_url: string | null;
+              venue_id: string | null;
+              package_id: string | null;
+            };
+            selectEvent({
+              id: row.id,
+              name: row.name ?? '',
+              event_date: row.event_date,
+              cover_photo_url: row.cover_photo_url,
+              venue_id: row.venue_id,
+              package_id: row.package_id,
+              role: 'staff',
+            });
+            return true;
+          }
+        } catch {
+          /* fall through to the mobile event card */
+        }
+        const card = await fetchEventCard(trimmed);
+        if (!card) return false;
+        selectEvent({
+          id: card.id,
+          name: card.name,
+          event_date: card.eventDate,
+          cover_photo_url: card.coverPhotoUrl,
+          role: card.role,
+          venueName: card.venueName,
+          demoMode: card.demoMode,
+        });
+        return true;
+      }
+
+      const match = events.find((e) => e.id === trimmed);
+      if (match) {
+        selectEvent(match);
+        return true;
+      }
+      focusEvent(trimmed);
+      await load();
+      return true;
+    },
+    [profile?.accountType, events, selectEvent, focusEvent, load],
+  );
+
   useEffect(() => {
     load();
   }, [load]);
@@ -177,7 +246,19 @@ export function EventProvider({ children }: PropsWithChildren) {
 
   return (
     <EventContext.Provider
-      value={{ loading, loadError, events, event, eventId, demoMode, selectEvent, focusEvent, refreshDemoFlag, reload: load }}>
+      value={{
+        loading,
+        loadError,
+        events,
+        event,
+        eventId,
+        demoMode,
+        selectEvent,
+        focusEvent,
+        openEventById,
+        refreshDemoFlag,
+        reload: load,
+      }}>
       {children}
     </EventContext.Provider>
   );
