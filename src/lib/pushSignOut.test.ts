@@ -26,11 +26,16 @@ test('PushRegistration focuses the push eventId, queues cold taps, and clears la
     path.join(import.meta.dirname, '..', 'components', 'notifications', 'PushRegistration.tsx'),
     'utf8',
   );
+  assert.match(source, /openEventByIdRef\.current\(eid\)/);
   assert.match(source, /focusEventRef\.current\(eid\)/);
   assert.match(source, /clearLastNotificationResponseAsync/);
   assert.match(source, /pushTapAlreadyHandled/);
   assert.match(source, /screenHref\(/);
   assert.match(source, /pendingRef/);
+  assert.match(source, /accountType === 'staff'/);
+  assert.match(source, /PLANNER_HREF/);
+  // Staff register push even with no selected event.
+  assert.match(source, /!eventId && !isStaff/);
   // Must not append a second ?eventId= onto an href that already has one.
   assert.doesNotMatch(source, /\$\{eid\}` as never\)/);
   assert.doesNotMatch(source, /`\?eventId=\$\{encodeURIComponent\(eventIdRef/);

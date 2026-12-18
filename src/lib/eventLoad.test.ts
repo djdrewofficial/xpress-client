@@ -31,6 +31,15 @@ test('EventProvider keeps the old list on a failed reload and exposes loadError'
   assert.match(source, /AppState\.addEventListener\('change'/);
 });
 
+test('EventProvider openEventById selects for staff and focuses for couples', () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, 'events.tsx'), 'utf8');
+  assert.match(source, /openEventById: \(id: string\) => Promise<boolean>/);
+  assert.match(source, /accountType === 'staff'/);
+  assert.match(source, /from\('events'\)/);
+  assert.match(source, /fetchEventCard\(trimmed\)/);
+  assert.match(source, /focusEvent\(trimmed\)/);
+});
+
 test('a join that got no response says so instead of "not set up"', () => {
   assert.equal(joinFailureKey(0, 'link'), 'joinEvent.network');
   assert.equal(joinFailureKey(0, 'code'), 'joinEvent.network');

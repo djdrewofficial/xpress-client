@@ -7,12 +7,38 @@ import {
 } from '@/lib/appNotificationsParse';
 
 export type AppNotificationTarget =
-  | { kind: 'tab'; tab: AppNotifTab; href: string }
+  | { kind: 'tab'; tab: AppNotifTab; href: string; eventId?: string }
   | { kind: 'screen'; screenId: string; href: string; eventId?: string }
   | { kind: 'message'; messageId: string; eventId?: string }
+  /** Open a specific event's planner (admin pushes with `/events/<id>` or `eventId`). */
+  | { kind: 'event'; eventId: string; href: string }
   | { kind: 'none' };
 
 const SCHEME = 'xpressclient';
+
+/** Staff (and couples) land on the plan tab for a concrete event. */
+export const PLANNER_HREF = '/(tabs)/(plan)';
+
+/** XOS admin push `data.href` shape: `/events/<eventId>`. */
+const EVENT_HREF_RE = /^\/events\/([^/?#]+)$/;
+
+/** Parse `/events/<eventId>` from a push `href` (or null when it does not match). */
+export function eventIdFromHref(href: string | null | undefined): string | null {
+  const raw = (href ?? '').trim();
+  if (!raw) return null;
+  const match = raw.match(EVENT_HREF_RE);
+  const id = match?.[1]?.trim();
+  if (!id) return null;
+  try {
+    return decodeURIComponent(id) || null;
+  } catch {
+    return id;
+  }
+}
+
+export function eventTarget(eventId: string): Extract<AppNotificationTarget, { kind: 'event' }> {
+  return { kind: 'event', eventId, href: PLANNER_HREF };
+}
 
 /** One `?eventId=` only, and only when a context id is present. */
 export function screenHref(screenId: string, eventId?: string | null): string {
@@ -97,7 +123,11 @@ export function parseAppNotificationUrl(url: string): AppNotificationTarget | nu
   }
   if (kind === 'tab') {
     const tab = isAppNotifTab(id) ? id : 'home';
-    return { kind: 'tab', tab, href: hrefForTab(tab) };
+    return { kind: 'tab', tab, href: hrefForTab(tab), ...(eventId ? { eventId } : {}) };
+  }
+  // Admin / XOS paths: `/events/<eventId>` (and `xpressclient://events/<id>` if ever used).
+  if (kind === 'events') {
+    return eventTarget(id);
   }
   return null;
 }
@@ -155,20 +185,39 @@ export function targetFromPushData(data: Record<string, unknown> | null | undefi
   const messageId = typeof data.messageId === 'string' ? data.messageId : null;
   const eventId = typeof data.eventId === 'string' && data.eventId.trim() ? data.eventId.trim() : undefined;
   const screenId = typeof data.screenId === 'string' && data.screenId.trim() ? data.screenId.trim() : undefined;
+  const hrefEventId = eventIdFromHref(typeof data.href === 'string' ? data.href : null) ?? undefined;
   const target = resolveNotificationTap({
     deepLink,
     messageId,
     screenId,
     tapAction: screenId ? 'screen' : null,
   });
-  if (target.kind === 'message' && eventId) return { ...target, eventId };
+
+  // Message / screen taps stay more specific; attach the best event id when present.
+  if (target.kind === 'message') {
+    const eid = eventId ?? hrefEventId;
+    return eid ? { ...target, eventId: eid } : target;
+  }
   if (target.kind === 'screen') {
+    const eid = eventId ?? target.eventId ?? hrefEventId;
     return {
       ...target,
-      ...(eventId ? { eventId } : {}),
-      href: screenHref(target.screenId, eventId ?? target.eventId),
+      ...(eid ? { eventId: eid } : {}),
+      href: screenHref(target.screenId, eid),
     };
   }
+  if (target.kind === 'tab') {
+    const eid = eventId ?? hrefEventId;
+    // Admin `client_joined_app` (and similar): tab/home + eventId → that event's planner.
+    if (eid && (target.tab === 'home' || target.tab === 'planning')) {
+      return eventTarget(eid);
+    }
+    return eid ? { ...target, eventId: eid } : target;
+  }
+
+  // No message/screen/tab deep link — resolve from `href: /events/<id>` or bare `eventId`.
+  const eid = eventId ?? hrefEventId;
+  if (eid) return eventTarget(eid);
   return target;
 }
 

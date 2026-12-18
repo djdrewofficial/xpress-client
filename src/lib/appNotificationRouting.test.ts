@@ -5,8 +5,10 @@ import {
   allowWebViewNavigation,
   buildScreenDocument,
   EMBED_BASE_URL,
+  eventIdFromHref,
   hrefForTab,
   parseAppNotificationUrl,
+  PLANNER_HREF,
   resolveNotificationTap,
   screenHref,
   targetFromMessage,
@@ -44,6 +46,23 @@ test('parseAppNotificationUrl reads message, screen, and tab deep links', () => 
   });
   assert.equal(parseAppNotificationUrl('https://example.com/nope'), null);
   assert.equal(parseAppNotificationUrl(''), null);
+});
+
+test('parseAppNotificationUrl reads /events/<eventId> admin hrefs', () => {
+  const eid = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+  assert.deepEqual(parseAppNotificationUrl(`/events/${eid}`), {
+    kind: 'event',
+    eventId: eid,
+    href: PLANNER_HREF,
+  });
+  assert.deepEqual(parseAppNotificationUrl(`xpressclient://events/${eid}`), {
+    kind: 'event',
+    eventId: eid,
+    href: PLANNER_HREF,
+  });
+  assert.equal(eventIdFromHref(`/events/${eid}`), eid);
+  assert.equal(eventIdFromHref('/events/'), null);
+  assert.equal(eventIdFromHref('/timeline'), null);
 });
 
 test('parseAppNotificationUrl keeps a single eventId query and encodes the id', () => {
@@ -149,6 +168,56 @@ test('targetFromPushData reads Expo data payload including eventId', () => {
     },
   );
   assert.deepEqual(targetFromPushData(null), { kind: 'none' });
+});
+
+test('targetFromPushData opens the event planner for admin href / eventId payloads', () => {
+  const eid = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+  assert.deepEqual(targetFromPushData({ href: `/events/${eid}` }), {
+    kind: 'event',
+    eventId: eid,
+    href: PLANNER_HREF,
+  });
+  assert.deepEqual(
+    targetFromPushData({
+      href: `/events/${eid}`,
+      eventId: eid,
+      deepLink: 'xpressclient://tab/home',
+    }),
+    {
+      kind: 'event',
+      eventId: eid,
+      href: PLANNER_HREF,
+    },
+  );
+  assert.deepEqual(
+    targetFromPushData({
+      eventId: eid,
+      deepLink: 'xpressclient://tab/home',
+    }),
+    {
+      kind: 'event',
+      eventId: eid,
+      href: PLANNER_HREF,
+    },
+  );
+  assert.deepEqual(targetFromPushData({ eventId: eid }), {
+    kind: 'event',
+    eventId: eid,
+    href: PLANNER_HREF,
+  });
+  // Couple message/screen payloads still win over a bare href.
+  assert.deepEqual(
+    targetFromPushData({
+      href: `/events/${eid}`,
+      messageId: 'm-couple',
+      eventId: eid,
+    }),
+    {
+      kind: 'message',
+      messageId: 'm-couple',
+      eventId: eid,
+    },
+  );
 });
 
 test('allowWebViewNavigation sandboxes origins and opens other https externally', () => {
