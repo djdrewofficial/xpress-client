@@ -53,6 +53,15 @@ test('parsePlaylistSong rejects rows without an id', () => {
   assert.equal(parsePlaylistSong(null), null);
 });
 
+test('parsePlaylistSong accepts snake_case external_url', () => {
+  const song = parsePlaylistSong({
+    id: 's2',
+    title: 'Soft',
+    external_url: 'https://open.spotify.com/track/abc',
+  });
+  assert.equal(song?.externalUrl, 'https://open.spotify.com/track/abc');
+});
+
 test('parsePlaylistsPayload sorts songs and skips bad rows', () => {
   const playlists = parsePlaylistsPayload({
     playlists: [

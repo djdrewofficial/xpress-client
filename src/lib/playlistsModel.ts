@@ -74,7 +74,7 @@ export function parsePlaylistSong(value: unknown): PlaylistSong | null {
     title: str(row.title) ?? '',
     artist: str(row.artist),
     note: str(row.note),
-    externalUrl: str(row.externalUrl),
+    externalUrl: str(row.externalUrl) ?? str(row.external_url),
     requestedBy: str(row.requestedBy),
     mustPlay: flag(row.mustPlay),
     doNotPlay: flag(row.doNotPlay),

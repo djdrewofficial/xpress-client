@@ -6,6 +6,7 @@ import ReanimatedSwipeable, {
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ListenOnButtons, ListenOnSheet } from '@/components/music/ListenOnSheet';
 import { RecordVinyl } from '@/components/music/RecordVinyl';
 import { SongArtPlay, useSongPreviewPlayer } from '@/components/music/SongArtPlay';
 import { Button, ContentColumn, FocusedStatusBar, Icon, Sheet, TrackRow, useC } from '@/components/ui';
@@ -44,6 +45,20 @@ export function PlaylistDetail({
   const { preload: preloadPreviews, togglePlay: togglePreview, playingId: previewPlayingId, loadingId: previewLoadingId } = useSongPreviewPlayer();
   const atLimit = playlistAtLimit(playlist);
   const [menu, setMenu] = useState<PlaylistSong | null>(null);
+  const [listen, setListen] = useState<{ song: PlaylistSong; reason: 'choose' | 'no_preview' } | null>(null);
+
+  const playSong = async (song: PlaylistSong) => {
+    const result = await togglePreview({
+      id: song.id,
+      title: song.title,
+      artist: song.artist,
+      previewUrl: song.previewUrl,
+    });
+    if (result === 'no_preview') {
+      setMenu(null);
+      setListen({ song, reason: 'no_preview' });
+    }
+  };
 
   const data = useMemo(
     () => [...playlist.songs].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -206,7 +221,7 @@ export function PlaylistDetail({
                 canRemove={canManage || (userId != null && item.requestedBy === userId)}
                 playingId={previewPlayingId}
                 loadingId={previewLoadingId}
-                onTogglePlay={togglePreview}
+                onTogglePlay={playSong}
                 onOpenMenu={() => setMenu(item)}
                 onToggleMust={onToggleMust}
                 onRemove={onRemove}
@@ -227,18 +242,29 @@ export function PlaylistDetail({
               variant="secondary"
               onPress={() => {
                 const song = menu;
-                void togglePreview({
-                  id: song.id,
-                  title: song.title,
-                  artist: song.artist,
-                  previewUrl: song.previewUrl,
-                });
+                void playSong(song);
               }}
+            />
+            <Text style={[Type.footnote, { color: c.ink2, textAlign: 'center', marginTop: 4 }]}>
+              {t('listen.subtitle')}
+            </Text>
+            <ListenOnButtons
+              title={menu.title}
+              artist={menu.artist}
+              externalUrl={menu.externalUrl}
+              onOpened={() => setMenu(null)}
             />
             <Button label={t('common.close')} variant="ghost" onPress={() => setMenu(null)} />
           </View>
         ) : null}
       </Sheet>
+
+      <ListenOnSheet
+        visible={listen != null}
+        track={listen?.song ?? null}
+        reason={listen?.reason ?? 'choose'}
+        onClose={() => setListen(null)}
+      />
     </View>
   );
 }
@@ -261,12 +287,7 @@ function SwipeSongRow({
   canRemove: boolean;
   playingId: string | null;
   loadingId: string | null;
-  onTogglePlay: (track: {
-    id: string;
-    title: string;
-    artist?: string | null;
-    previewUrl?: string | null;
-  }) => void;
+  onTogglePlay: (song: PlaylistSong) => void;
   onOpenMenu: () => void;
   onToggleMust?: (song: PlaylistSong) => void;
   onRemove: (song: PlaylistSong) => void;
@@ -292,14 +313,7 @@ function SwipeSongRow({
           artworkUrl={song.artworkUrl}
           playing={playingId === song.id}
           loading={loadingId === song.id}
-          onPress={() =>
-            onTogglePlay({
-              id: song.id,
-              title: song.title,
-              artist: song.artist,
-              previewUrl: song.previewUrl,
-            })
-          }
+          onPress={() => onTogglePlay(song)}
         />
       }
     />
