@@ -342,6 +342,14 @@ export const appEn = {
   'playlists.noPlaylistsAlert': 'No playlists yet',
   'playlists.noPlaylistsBody': 'Your DJ adds playlist moments to your plan. Songs can be added once those are here.',
 
+  'listen.subtitle': 'Or listen on another app',
+  'listen.noPreview': 'No short preview available. Listen on:',
+  'listen.spotify': 'Spotify',
+  'listen.apple': 'Apple Music',
+  'listen.youtube': 'YouTube',
+  'listen.open': 'Open',
+  'listen.onA11y': 'Listen to {{title}} on {{service}}',
+
   'add.title': 'Add music',
   'add.to': 'to {{title}}',
   'add.addTo': 'Add to',
@@ -971,6 +979,14 @@ export const appEs: Record<keyof typeof appEn, string> = {
   'playlists.searchA11y': 'Buscar canciones',
   'playlists.noPlaylistsAlert': 'Todavía no hay listas',
   'playlists.noPlaylistsBody': 'Su DJ agrega los momentos con lista a su plan. Podrán agregar canciones cuando estén aquí.',
+
+  'listen.subtitle': 'O escúchenla en otra app',
+  'listen.noPreview': 'No hay vista previa corta. Escuchen en:',
+  'listen.spotify': 'Spotify',
+  'listen.apple': 'Apple Music',
+  'listen.youtube': 'YouTube',
+  'listen.open': 'Abrir',
+  'listen.onA11y': 'Escuchar {{title}} en {{service}}',
 
   'add.title': 'Agregar música',
   'add.to': 'a {{title}}',

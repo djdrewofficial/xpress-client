@@ -17,6 +17,9 @@ export type PreviewTarget = {
   previewUrl?: string | null;
 };
 
+/** Outcome of a preview tap — callers open Listen-on when there is no clip. */
+export type PreviewToggleResult = 'playing' | 'stopped' | 'no_preview';
+
 /**
  * One shared expo-audio player for a song list (playlist rows, search, etc.).
  *
@@ -77,7 +80,7 @@ export function useSongPreviewPlayer() {
   }, [status.didJustFinish]);
 
   const togglePlay = useCallback(
-    async (target: PreviewTarget) => {
+    async (target: PreviewTarget): Promise<PreviewToggleResult> => {
       // Tap again while playing or resolving this row → stop / cancel.
       if (playingIdRef.current === target.id || loadingIdRef.current === target.id) {
         stopLocal();
@@ -85,7 +88,7 @@ export function useSongPreviewPlayer() {
           releasePreview(claimToken.current);
           claimToken.current = null;
         }
-        return;
+        return 'stopped';
       }
 
       // Stop any other screen's preview before starting this one.
@@ -103,10 +106,14 @@ export function useSongPreviewPlayer() {
 
       const resolved = await resolvePreviewUrlCached(target.title, target.artist, target.previewUrl);
       const url = toSafeMediaUrl(resolved);
-      if (ticket !== gen.current) return;
+      if (ticket !== gen.current) return 'stopped';
       if (!url) {
         setLoadingId(null);
-        return;
+        if (claimToken.current) {
+          releasePreview(claimToken.current);
+          claimToken.current = null;
+        }
+        return 'no_preview';
       }
 
       try {
@@ -117,16 +124,22 @@ export function useSongPreviewPlayer() {
           // Android ExoPlayer wait on the seek pipeline before the first buffer.
         } else {
           await player.seekTo(0);
-          if (ticket !== gen.current) return;
+          if (ticket !== gen.current) return 'stopped';
         }
         player.play();
         setPlayingId(target.id);
         setLoadingId(null);
+        return 'playing';
       } catch {
-        if (ticket !== gen.current) return;
+        if (ticket !== gen.current) return 'stopped';
         currentUri.current = null;
         setPlayingId(null);
         setLoadingId(null);
+        if (claimToken.current) {
+          releasePreview(claimToken.current);
+          claimToken.current = null;
+        }
+        return 'no_preview';
       }
     },
     [player, stopLocal],
@@ -180,6 +193,14 @@ export function SongArtPlay({
   const { t } = useT();
   const radius = Math.max(8, Math.round(size / 6));
   const art = toSafeMediaUrl(artworkUrl);
+  const [artFailed, setArtFailed] = useState(false);
+
+  useEffect(() => {
+    setArtFailed(false);
+  }, [art]);
+
+  const showArt = !!art && !artFailed;
+
   return (
     <Pressable
       onPress={onPress}
@@ -187,8 +208,12 @@ export function SongArtPlay({
       accessibilityRole="button"
       accessibilityLabel={t('add.previewA11y', { title })}
       style={[styles.wrap, { width: size, height: size, borderRadius: radius }]}>
-      {art ? (
-        <Image source={{ uri: art }} style={{ width: size, height: size, borderRadius: radius }} />
+      {showArt ? (
+        <Image
+          source={{ uri: art }}
+          style={{ width: size, height: size, borderRadius: radius }}
+          onError={() => setArtFailed(true)}
+        />
       ) : (
         <LinearGradient
           colors={[c.accent, '#2a1a52']}

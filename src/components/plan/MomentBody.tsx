@@ -4,6 +4,9 @@ import { Image } from 'expo-image';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ListenOnButtons, ListenOnSheet } from '@/components/music/ListenOnSheet';
+import type { PreviewToggleResult } from '@/components/music/SongArtPlay';
+import { SafetyLinks } from '@/components/moderation/SafetyLinks';
 import {
   Button,
   ContentColumn,
@@ -15,7 +18,6 @@ import {
   TrackRow,
   useC,
 } from '@/components/ui';
-import { SafetyLinks } from '@/components/moderation/SafetyLinks';
 import { ANSWER_SAVE_MS, answerSaveVisible, type AnswerSaveState } from '@/lib/answerAutosave';
 import { useT } from '@/lib/i18n';
 import type { ModerationTarget } from '@/lib/moderation';
@@ -34,6 +36,7 @@ export type MomentSong = {
   note: string | null;
   provider?: string | null;
   previewUrl?: string | null;
+  externalUrl?: string | null;
   liked?: boolean;
   /** The signed-in person added this song. */
   mine?: boolean;
@@ -122,7 +125,8 @@ export function MomentBody({
   /** Guests fill open sections. They do not mark must-play or remove someone else's song. */
   guestMode?: boolean;
   onSaveNote: (song: MomentSong, note: string) => void;
-  onPlay: (song: MomentSong) => void;
+  /** Return `no_preview` so this screen can offer Listen on… instead of a dead Play tap. */
+  onPlay: (song: MomentSong) => void | Promise<void | PreviewToggleResult>;
   playingId: string | null;
   special?: ReactNode;
   intro?: string | null;
@@ -142,9 +146,18 @@ export function MomentBody({
   const { t } = useT();
   const insets = useSafeAreaInsets();
   const [menu, setMenu] = useState<MomentSong | null>(null);
+  const [listen, setListen] = useState<{ song: MomentSong; reason: 'choose' | 'no_preview' } | null>(null);
   const [noteFor, setNoteFor] = useState<MomentSong | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [showAllMust, setShowAllMust] = useState(false);
+
+  const playSong = async (song: MomentSong) => {
+    const result = await onPlay(song);
+    setMenu(null);
+    if (result === 'no_preview') {
+      setListen({ song, reason: 'no_preview' });
+    }
+  };
 
   const visible = useMemo(() => questions.filter((q) => questionVisible(q, answers)), [questions, answers]);
   const answeredCount = visible.filter((q) => (answers[q.id] ?? '').trim() !== '').length;
@@ -283,7 +296,20 @@ export function MomentBody({
       <Sheet visible={menu != null} onClose={() => setMenu(null)} title={menu?.title}>
         {menu ? (
           <View style={{ gap: 10 }}>
-            <Button label={playingId === menu.id ? t('moment.pause') : t('moment.play')} variant="ghost" onPress={() => { onPlay(menu); setMenu(null); }} />
+            <Button
+              label={playingId === menu.id ? t('moment.pause') : t('moment.play')}
+              variant="ghost"
+              onPress={() => {
+                void playSong(menu);
+              }}
+            />
+            <Text style={[Type.footnote, { color: c.ink2, textAlign: 'center' }]}>{t('listen.subtitle')}</Text>
+            <ListenOnButtons
+              title={menu.title}
+              artist={menu.artist}
+              externalUrl={menu.externalUrl}
+              onOpened={() => setMenu(null)}
+            />
             {onToggleLike ? (
               <Button
                 label={menu.liked ? t('moment.unlike') : t('moment.like')}
@@ -321,6 +347,13 @@ export function MomentBody({
           </View>
         ) : null}
       </Sheet>
+
+      <ListenOnSheet
+        visible={listen != null}
+        track={listen?.song ?? null}
+        reason={listen?.reason ?? 'choose'}
+        onClose={() => setListen(null)}
+      />
     </View>
   );
 }

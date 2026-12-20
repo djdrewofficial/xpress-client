@@ -258,7 +258,7 @@ export default function SectionScreen() {
 
   const onPlay = (song: MomentSong) => {
     const row = songs.find((s) => s.id === song.id);
-    void togglePreview({
+    return togglePreview({
       id: song.id,
       title: song.title,
       artist: song.artist,
