@@ -1,11 +1,11 @@
 import { supabase } from '@/lib/supabase';
-import { apiBase, authorizedFetch } from '@/lib/api';
 
 /* Photo Booth planner module data layer (mobile).
    - Backdrops are XOS-managed; read directly via Supabase (RLS exposes active ones).
-   - Designs come live from TemplatesBooth through the XOS proxy (/api/mobile/booth-*),
-     which injects the premium API key server-side — never shipped to the app.
-   - The couple's selection persists in event_photobooth_selection (scoped RLS). */
+   - Photo-strip designs open on the company website (see photoboothDesignsLink.ts) —
+     the in-app TemplatesBooth catalog (/api/mobile/booth-templates) is retired.
+   - The couple's selection persists in event_photobooth_selection (scoped RLS).
+     Legacy design picks remain readable for display. */
 
 export type Backdrop = { id: string; name: string; image_url: string; category: string | null };
 
@@ -60,62 +60,3 @@ export async function saveBoothDesign(eventId: string, design: BoothDesign | nul
       { onConflict: 'event_id' },
     );
 }
-
-// ── Designs (XOS proxy → TemplatesBooth) ─────────────────────────────────────
-
-function pickArray(payload: unknown): unknown[] {
-  if (Array.isArray(payload)) return payload;
-  if (payload && typeof payload === 'object') {
-    for (const key of ['data', 'templates', 'items', 'results', 'rows']) {
-      const v = (payload as Record<string, unknown>)[key];
-      if (Array.isArray(v)) return v;
-    }
-  }
-  return [];
-}
-
-function normalizeDesigns(payload: unknown): BoothDesign[] {
-  return pickArray(payload)
-    .map((raw) => {
-      const o = (raw ?? {}) as Record<string, unknown>;
-      const s = (k: string) => (o[k] == null ? null : String(o[k]));
-      return {
-        src: s('src') ?? s('thumbnail') ?? s('image') ?? '',
-        post_url: s('post_url'),
-        layout_size: s('layout_size'),
-        image_type: s('image_type'),
-        no_of_images: s('no_of_images'),
-        type: s('type'),
-        type_name: s('type_name'),
-        video_url: s('video_url'),
-        poster: s('poster'),
-      } as BoothDesign;
-    })
-    .filter((d) => d.src);
-}
-
-function totalPagesOf(payload: unknown): number {
-  if (payload && typeof payload === 'object') {
-    const tp = (payload as Record<string, unknown>).total_pages;
-    if (typeof tp === 'number' && tp > 0) return tp;
-  }
-  return 1;
-}
-
-export async function fetchBoothTemplates(
-  params: Record<string, string | number>,
-): Promise<{ designs: BoothDesign[]; totalPages: number }> {
-  const base = apiBase();
-  if (!base) return { designs: [], totalPages: 1 };
-  const qs = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v !== '' && v != null) qs.set(k, String(v));
-  try {
-    const res = await authorizedFetch(`${base}/api/mobile/booth-templates?${qs.toString()}`);
-    if (!res.ok) return { designs: [], totalPages: 1 };
-    const json = await res.json();
-    return { designs: normalizeDesigns(json), totalPages: totalPagesOf(json) };
-  } catch {
-    return { designs: [], totalPages: 1 };
-  }
-}
-
