@@ -12,6 +12,7 @@ import { useC } from '@/components/ui';
 import { useT } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
 import { useEvent } from '@/lib/events';
+import { findPhotoboothSection } from '@/lib/photoboothHome';
 import { blendedProgress, loadOverview, setupMilestones, type Group, type Overview, type SectionRow } from '@/lib/planning';
 import { managesEvent } from '@/lib/membership';
 import { coverFromFeed as applyCoverFeed, coverOnScope, type CoverView } from '@/lib/moderatedDisplay';
@@ -129,6 +130,8 @@ export default function HomeScreen() {
         }
       : null;
 
+  const boothSection = findPhotoboothSection(overview?.sections ?? []);
+
   const openSection = (section: SectionRow, from: string) => {
     if (!event) return;
     router.push({ pathname: '/section/[id]', params: { id: section.id, eventId: event.id, from } });
@@ -191,6 +194,13 @@ export default function HomeScreen() {
             }
             if (next) openSection(next.section, next.group.title);
           }}
+          photobooth={boothSection
+            ? {
+                title: boothSection.title,
+                icon: boothSection.icon,
+                onOpen: () => openSection(boothSection, t('home.photoboothEyebrow')),
+              }
+            : null}
           chapters={(overview?.groups ?? []).map((g, i) => {
             const status = chapterStatus(g, locale);
             return {
