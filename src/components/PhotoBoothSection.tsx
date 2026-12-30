@@ -17,6 +17,7 @@ import {
   DEFAULT_PHOTOBOOTH_DESIGNS_LABEL,
   resolvePhotoboothDesignsLink,
 } from '@/lib/photoboothDesignsLink';
+import { boothCardWidth } from '@/lib/photoboothLayout';
 import { safeExternalUrl } from '@/lib/safeUrls';
 import { Brand, Radius, Shadow, Space } from '@/lib/theme';
 
@@ -58,6 +59,7 @@ export function PhotoBoothSection({
   const [design, setDesign] = useState<BoothDesign | null>(preview?.design ?? null);
   // Defaults always work; optional URL/label override when a mobile payload carries them.
   const [designsLink, setDesignsLink] = useState(() => resolvePhotoboothDesignsLink(preview?.designsConfig));
+  const [gridW, setGridW] = useState(0);
 
   useEffect(() => {
     if (preview) {
@@ -93,8 +95,11 @@ export function PhotoBoothSection({
   };
 
   const frame = frameFor(width);
-  const usable = frame.form === 'tablet' ? frame.contentWidth : width;
-  const cardW = Math.floor((usable - Space.lg * 2 - GAP * (frame.columns - 1)) / frame.columns);
+  // Estimate before onLayout: window/content width minus the same 20pt side padding
+  // MomentBody applies. Measured gridW wins once laid out.
+  const estimated =
+    (frame.form === 'tablet' ? frame.contentWidth : width) - frame.horizontalPadding * 2;
+  const cardW = boothCardWidth(gridW > 0 ? gridW : estimated, frame.columns);
   const designsUrl = designsLink.url;
   const designsLabel = designsLink.label || DEFAULT_PHOTOBOOTH_DESIGNS_LABEL;
 
@@ -148,7 +153,12 @@ export function PhotoBoothSection({
           {backdrops.length === 0 ? (
             <Text style={{ color: c.textTertiary, fontSize: 13, paddingVertical: Space.md }}>{t('booth.noBackdrops')}</Text>
           ) : (
-            <View style={styles.grid}>
+            <View
+              style={styles.grid}
+              onLayout={(e) => {
+                const next = Math.round(e.nativeEvent.layout.width);
+                if (next > 0 && next !== gridW) setGridW(next);
+              }}>
               {backdrops.map((b) => {
                 const sel = b.id === backdropId;
                 return (

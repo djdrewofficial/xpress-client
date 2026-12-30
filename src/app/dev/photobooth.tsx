@@ -54,12 +54,13 @@ const SAMPLE_PREVIEW: PhotoBoothPreview = {
 
 function StillBody() {
   const c = useC();
+  // Match MomentBody: paddingHorizontal 20 so the backdrop grid lays out like production.
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <View style={{ paddingHorizontal: Space.lg, paddingTop: Space.md, paddingBottom: Space.sm }}>
+      <View style={{ paddingHorizontal: 20, paddingTop: Space.md, paddingBottom: Space.sm }}>
         <Text style={{ color: c.text, fontWeight: '800', fontSize: 22 }}>Photo Booth</Text>
       </View>
-      <ScrollView contentContainerStyle={{ paddingBottom: Space.xxl }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: Space.xxl }}>
         <PhotoBoothSection eventId="__preview__" preview={SAMPLE_PREVIEW} />
       </ScrollView>
     </View>
