@@ -150,6 +150,9 @@ export const appEn = {
   'home.done': 'Done',
   'home.of': '{{answered}} of {{total}}',
   'home.events': 'Your events',
+  'home.photoboothEyebrow': 'Photo Booth',
+  'home.photoboothBody': 'Pick a backdrop and browse photo-strip designs.',
+  'home.photoboothCta': 'Open Photo Booth',
 
   'group.reorderHint': 'Reorder with the arrows, or remove a moment.',
   'group.empty': 'No moments in this chapter yet.',
@@ -773,6 +776,9 @@ export const appEs: Record<keyof typeof appEn, string> = {
   'home.done': 'Listo',
   'home.of': '{{answered}} de {{total}}',
   'home.events': 'Sus eventos',
+  'home.photoboothEyebrow': 'Cabina de fotos',
+  'home.photoboothBody': 'Elijan un fondo y exploren diseños de tira.',
+  'home.photoboothCta': 'Abrir cabina de fotos',
 
   'group.reorderHint': 'Cambien el orden con las flechas, o quiten un momento.',
   'group.empty': 'Todavía no hay momentos en este capítulo.',

@@ -23,6 +23,13 @@ export type HomeChapter = {
   done: boolean;
 };
 
+/** Optional Home shortcut when the event has a photobooth planner section. */
+export type HomePhotobooth = {
+  title: string;
+  icon: string | null;
+  onOpen: () => void;
+};
+
 /**
  * Home tab body. The navigator draws the tab bar.
  * Help, the photo prompt, and Sign out are intentionally not here.
@@ -39,6 +46,7 @@ export function HomeBody({
   onSwitch,
   resume,
   onContinue,
+  photobooth,
   chapters,
   onChapter,
   onSeeAll,
@@ -58,6 +66,7 @@ export function HomeBody({
   onSwitch: () => void;
   resume: HomeResume | null;
   onContinue: () => void;
+  photobooth?: HomePhotobooth | null;
   chapters: HomeChapter[];
   onChapter: (id: string) => void;
   onSeeAll: () => void;
@@ -141,6 +150,26 @@ export function HomeBody({
                   </View>
                 </View>
                 <Button label={t('home.continue')} arrow onPress={onContinue} />
+              </View>
+            ) : null}
+
+            {photobooth ? (
+              <View style={[styles.card, Shadow.card, { backgroundColor: c.surface, gap: 14 }]}>
+                <Text style={[Type.label, { color: c.red }]}>{t('home.photoboothEyebrow')}</Text>
+                <View style={styles.resumeRow}>
+                  <View style={[styles.bubble, { backgroundColor: c.accentTint }]}>
+                    <EmojiIcon glyph={photobooth.icon} size={22} color={c.accent} fallback="camera" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.resumeTitle, { color: c.ink }]} numberOfLines={1}>
+                      {photobooth.title}
+                    </Text>
+                    <Text style={[Type.footnote, { color: c.ink2 }]} numberOfLines={2}>
+                      {t('home.photoboothBody')}
+                    </Text>
+                  </View>
+                </View>
+                <Button label={t('home.photoboothCta')} arrow onPress={photobooth.onOpen} />
               </View>
             ) : null}
 
